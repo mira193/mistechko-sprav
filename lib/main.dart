@@ -10,7 +10,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyClCgNXtrrB7IkRlIrPmGbaoBDdMpa-1yw',
+        appId: '1:860763386788:android:68d46e8843f519c4e70731',
+        messagingSenderId: '860763386788',
+        projectId: 'mistechko-sprav',
+        storageBucket: 'mistechko-sprav.firebasestorage.app',
+      ),
+    );
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: true,
     );
