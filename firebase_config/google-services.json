@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "860763386788",
+    "project_id": "mistechko-sprav",
+    "storage_bucket": "mistechko-sprav.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:860763386788:android:68d46e8843f519c4e70731",
+        "android_client_info": {
+          "package_name": "com.mistechko.sprav"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClCgNXtrrB7IkRlIrPmGbaoBDdMpa-1yw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,66 @@
+import os
+import shutil
+
+# 1. Copy google-services.json
+shutil.copy("firebase_config/google-services.json", "android/app/google-services.json")
+
+# 2. Copy native widget files
+kt_dir = "android/app/src/main/kotlin/com/mistechko/sprav"
+os.makedirs(kt_dir, exist_ok=True)
+shutil.copy("widget_files/MistechkoWidgetProvider.kt", os.path.join(kt_dir, "MistechkoWidgetProvider.kt"))
+
+os.makedirs("android/app/src/main/res/layout", exist_ok=True)
+shutil.copy("widget_files/widget_layout.xml", "android/app/src/main/res/layout/widget_layout.xml")
+
+os.makedirs("android/app/src/main/res/xml", exist_ok=True)
+shutil.copy("widget_files/mistechko_widget_info.xml", "android/app/src/main/res/xml/mistechko_widget_info.xml")
+
+# 3. Register Google Services plugin in settings.gradle(.kts)
+for settings_path in ["android/settings.gradle.kts", "android/settings.gradle"]:
+    if os.path.exists(settings_path):
+        with open(settings_path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if "com.google.gms.google-services" not in txt:
+            plugin_line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if settings_path.endswith(".kts") else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
+            txt = txt.replace("plugins {\n", "plugins {\n" + plugin_line, 1)
+            with open(settings_path, "w", encoding="utf-8") as f:
+                f.write(txt)
+
+# 4. Apply Google Services plugin & set applicationId in android/app/build.gradle(.kts)
+for gradle_path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+    if os.path.exists(gradle_path):
+        with open(gradle_path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if "com.google.gms.google-services" not in txt:
+            plugin_line = '    id("com.google.gms.google-services")\n' if gradle_path.endswith(".kts") else '    id "com.google.gms.google-services"\n'
+            txt = txt.replace("plugins {\n", "plugins {\n" + plugin_line, 1)
+        txt = txt.replace("com.mistechko.mistechko_sprav", "com.mistechko.sprav")
+        txt = txt.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+        txt = txt.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+        with open(gradle_path, "w", encoding="utf-8") as f:
+            f.write(txt)
+
+# 5. Register widget receiver in AndroidManifest.xml
+manifest_path = "android/app/src/main/AndroidManifest.xml"
+with open(manifest_path, "r", encoding="utf-8") as f:
+    manifest = f.read()
+
+receiver_xml = """
+        <receiver
+            android:name=".MistechkoWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mistechko_widget_info" />
+        </receiver>
+    </application>"""
+
+if "MistechkoWidgetProvider" not in manifest:
+    manifest = manifest.replace("</application>", receiver_xml, 1)
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(manifest)
+
+print("Android configuration complete!")

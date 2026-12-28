@@ -1,0 +1,28 @@
+name: mistechko_sprav
+description: "Містечко Справ — ламповий планер без провини для Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: ^3.8.0
+  cloud_firestore: ^5.5.0
+  home_widget: ^0.7.0
+  google_fonts: ^6.2.1
+  shared_preferences: ^2.3.3
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/locations/
+    - assets/stickers/
