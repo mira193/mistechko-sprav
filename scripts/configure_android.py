@@ -4,10 +4,23 @@ import shutil
 # 1. Copy google-services.json
 shutil.copy("firebase_config/google-services.json", "android/app/google-services.json")
 
-# 2. Copy native widget files
+# 2. Copy native widget files & fix MainActivity package
 kt_dir = "android/app/src/main/kotlin/com/mistechko/sprav"
 os.makedirs(kt_dir, exist_ok=True)
 shutil.copy("widget_files/MistechkoWidgetProvider.kt", os.path.join(kt_dir, "MistechkoWidgetProvider.kt"))
+
+main_activity_code = """package com.mistechko.sprav
+
+import io.flutter.embedding.android.FlutterActivity
+
+class MainActivity : FlutterActivity()
+"""
+with open(os.path.join(kt_dir, "MainActivity.kt"), "w", encoding="utf-8") as f:
+    f.write(main_activity_code)
+
+old_kt_dir = "android/app/src/main/kotlin/com/mistechko/mistechko_sprav"
+if os.path.exists(old_kt_dir):
+    shutil.rmtree(old_kt_dir)
 
 os.makedirs("android/app/src/main/res/layout", exist_ok=True)
 shutil.copy("widget_files/widget_layout.xml", "android/app/src/main/res/layout/widget_layout.xml")
