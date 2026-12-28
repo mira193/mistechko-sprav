@@ -53,10 +53,25 @@ for gradle_path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
         with open(gradle_path, "w", encoding="utf-8") as f:
             f.write(txt)
 
-# 5. Register widget receiver in AndroidManifest.xml
+# 5. Update AndroidManifest.xml (INTERNET permission, disable Impeller, register widget)
 manifest_path = "android/app/src/main/AndroidManifest.xml"
 with open(manifest_path, "r", encoding="utf-8") as f:
     manifest = f.read()
+
+if "android.permission.INTERNET" not in manifest:
+    manifest = manifest.replace(
+        "<application",
+        '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+        1,
+    )
+
+impeller_meta = """
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />"""
+
+if "EnableImpeller" not in manifest:
+    manifest = manifest.replace("</application>", impeller_meta + "\n    </application>", 1)
 
 receiver_xml = """
         <receiver
@@ -73,7 +88,8 @@ receiver_xml = """
 
 if "MistechkoWidgetProvider" not in manifest:
     manifest = manifest.replace("</application>", receiver_xml, 1)
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        f.write(manifest)
+
+with open(manifest_path, "w", encoding="utf-8") as f:
+    f.write(manifest)
 
 print("Android configuration complete!")
