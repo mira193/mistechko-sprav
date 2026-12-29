@@ -770,7 +770,7 @@ class _HomeShellState extends State<HomeShell> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final docs = snapshot.data!.docs;
+                final docs = (snapshot.data as dynamic).docs;
                 final undated = docs.where((d) => d.data()['deadline'] == null).toList();
                 final dated = docs.where((d) => d.data()['deadline'] != null).toList();
 
