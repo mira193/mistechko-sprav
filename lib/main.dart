@@ -1,27 +1,45 @@
+import 'dart:async';
 import 'dart:math';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const FirebaseOptions _androidFirebaseOptions = FirebaseOptions(
+  apiKey: 'AIzaSyClCgNXtrrB7IkRlIrPmGbaoBDdMpa-1yw',
+  appId: '1:860763386788:android:68d46e8843f519c4e70731',
+  messagingSenderId: '860763386788',
+  projectId: 'mistechko-sprav',
+  storageBucket: 'mistechko-sprav.firebasestorage.app',
+);
+
+const FirebaseOptions _webFirebaseOptions = FirebaseOptions(
+  apiKey: 'AIzaSyD0D0DvPprqwg838yZl7ImeactZR77Rf1w',
+  authDomain: 'mistechko-sprav.firebaseapp.com',
+  projectId: 'mistechko-sprav',
+  storageBucket: 'mistechko-sprav.firebasestorage.app',
+  messagingSenderId: '860763386788',
+  appId: '1:860763386788:web:85c9dbf0789168bae70731',
+);
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: 'AIzaSyClCgNXtrrB7IkRlIrPmGbaoBDdMpa-1yw',
-        appId: '1:860763386788:android:68d46e8843f519c4e70731',
-        messagingSenderId: '860763386788',
-        projectId: 'mistechko-sprav',
-        storageBucket: 'mistechko-sprav.firebasestorage.app',
-      ),
+      options: kIsWeb ? _webFirebaseOptions : _androidFirebaseOptions,
     );
-    FirebaseFirestore.instance.settings = const Settings(
-      persistenceEnabled: true,
-    );
+    try {
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+      );
+    } catch (e) {
+      debugPrint('Firestore persistence skipped: $e');
+    }
   } catch (e) {
     debugPrint('Firebase init error: $e');
   }
@@ -139,7 +157,7 @@ class GemSocket {
   final double relY; // 0.0 .. 1.0 відносно оправи
   final double size;
 
-  const GemSocket(this.id, this.gemId, this.relX, this.relY, {this.size = 32});
+  const GemSocket(this.id, this.gemId, this.relX, this.relY, {this.size = 28});
 }
 
 class JewelryPiece {
@@ -159,7 +177,7 @@ class JewelryPiece {
 }
 
 const List<JewelryPiece> kJewelryPieces = [
- JewelryPiece(
+  JewelryPiece(
     id: 'heart_pendant',
     name: 'Кулон «Серце Містечка»',
     subtitle: 'Вінтажна золота оправа з рубіном у центрі',
@@ -175,7 +193,7 @@ const List<JewelryPiece> kJewelryPieces = [
       GemSocket('hp_8', 'topaz', 0.50, 0.85, size: 26),
     ],
   ),
- JewelryPiece(
+  JewelryPiece(
     id: 'evening_ring',
     name: 'Каблучка «Вечірня Зоря»',
     subtitle: 'Тонке золото з глибоким сапфіром і топазами',
@@ -189,7 +207,7 @@ const List<JewelryPiece> kJewelryPieces = [
       GemSocket('er_6', 'emerald', 0.57, 0.46, size: 28),
     ],
   ),
- JewelryPiece(
+  JewelryPiece(
     id: 'winter_brooch',
     name: 'Брошка «Зимовий Світанок»',
     subtitle: 'Ажурна зірка зі смарагдами та сапфірами',
@@ -361,6 +379,7 @@ class _MistechkoAppState extends State<MistechkoApp> {
 
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _themeId = prefs.getString('theme_id') ?? 'parchment';
     });
@@ -391,15 +410,254 @@ class _MistechkoAppState extends State<MistechkoApp> {
           surface: palette.card,
         ),
         textTheme: GoogleFonts.mulishTextTheme(
-          ThemeData(brightness: palette.isDark ? Brightness.dark : Brightness.light).textTheme,
+          ThemeData(
+            brightness: palette.isDark ? Brightness.dark : Brightness.light,
+          ).textTheme,
         ).apply(bodyColor: palette.ink, displayColor: palette.ink),
         useMaterial3: true,
       ),
-      home: HomeShell(palette: palette, onThemeChanged: _setTheme),
+      home: AuthGate(palette: palette, onThemeChanged: _setTheme),
     );
   }
 }
 
+// ======================= АВТОРИЗАЦІЯ =======================
+class AuthGate extends StatelessWidget {
+  final AppPalette palette;
+  final ValueChanged<String> onThemeChanged;
+
+  const AuthGate({
+    super.key,
+    required this.palette,
+    required this.onThemeChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Scaffold(
+            backgroundColor: palette.bg,
+            body: Center(
+              child: CircularProgressIndicator(color: palette.accent),
+            ),
+          );
+        }
+        if (snapshot.data == null) {
+          return LoginScreen(palette: palette);
+        }
+        return HomeShell(palette: palette, onThemeChanged: onThemeChanged);
+      },
+    );
+  }
+}
+
+class LoginScreen extends StatefulWidget {
+  final AppPalette palette;
+
+  const LoginScreen({super.key, required this.palette});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _obscure = true;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = 'Введіть пошту та пароль');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      String msg;
+      switch (e.code) {
+        case 'invalid-email':
+          msg = 'Некоректний формат електронної пошти';
+          break;
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          msg = 'Невірна пошта або пароль';
+          break;
+        case 'too-many-requests':
+          msg = 'Забагато спроб. Зачекайте трохи й спробуйте знову';
+          break;
+        case 'network-request-failed':
+          msg = 'Немає з\'єднання з інтернетом';
+          break;
+        default:
+          msg = 'Не вдалося увійти (${e.code})';
+      }
+      if (mounted) setState(() => _error = msg);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Сталася помилка під час входу');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: AutofillGroup(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(Icons.vpn_key_rounded, size: 42, color: p.gold),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Містечко Справ',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.cormorantGaramond(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Приватний вхід до вашого містечка',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: p.muted, fontSize: 13),
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: InputDecoration(
+                        labelText: 'Пошта',
+                        filled: true,
+                        fillColor: p.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: _obscure,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.password],
+                      onSubmitted: (_) => _loading ? null : _signIn(),
+                      decoration: InputDecoration(
+                        labelText: 'Пароль',
+                        filled: true,
+                        fillColor: p.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            color: p.muted,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.red.shade700,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: p.accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _loading ? null : _signIn,
+                      child: _loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Увійти',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ======================= ОСНОВНИЙ ІНТЕРФЕЙС =======================
 class HomeShell extends StatefulWidget {
   final AppPalette palette;
   final ValueChanged<String> onThemeChanged;
@@ -421,10 +679,13 @@ class _HomeShellState extends State<HomeShell> {
   int _albumSpread = 0;
 
   final _db = FirebaseFirestore.instance;
-  get _progressRef =>
+  DocumentReference> get _progressRef =>
       _db.collection('users').doc('default_user').collection('meta').doc('progress');
-  get _tasksRef =>
+  CollectionReference> get _tasksRef =>
       _db.collection('users').doc('default_user').collection('tasks');
+
+  StreamSubscription<DocumentSnapshot>>? _progressSub;
+  StreamSubscription<QuerySnapshot>>? _widgetSub;
 
   int _sparks = 0;
   int _completedCount = 0;
@@ -447,8 +708,15 @@ class _HomeShellState extends State<HomeShell> {
     _listenTasksForWidget();
   }
 
+  @override
+  void dispose() {
+    _progressSub?.cancel();
+    _widgetSub?.cancel();
+    super.dispose();
+  }
+
   void _listenProgress() {
-    _progressRef.snapshots().listen((snap) {
+    _progressSub = _progressRef.snapshots().listen((snap) {
       if (!snap.exists) {
         _progressRef.set({
           'sparks': _sparks,
@@ -461,10 +729,11 @@ class _HomeShellState extends State<HomeShell> {
         });
         return;
       }
-      final data = snap.data()!;
+      final data = snap.data();
+      if (data == null || !mounted) return;
       final rawGems = data['gems'] as Map<String, dynamic>?;
       setState(() {
-        _sparks = (data['sparks'] ?? 15) as int;
+        _sparks = (data['sparks'] ?? 0) as int;
         _completedCount = (data['completedCount'] ?? 0) as int;
         _freeEnvelopes = (data['freeEnvelopes'] ?? 0) as int;
         _builtIds = Set<String>.from(data['builtIds'] ?? []);
@@ -478,7 +747,8 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _listenTasksForWidget() {
-    _tasksRef.where('done', isEqualTo: false).snapshots().listen((snap) async {
+    if (kIsWeb) return;
+    _widgetSub = _tasksRef.where('done', isEqualTo: false).snapshots().listen((snap) async {
       final titles = snap.docs
           .take(5)
           .map((d) => '• ${(d.data()['title'] ?? '')}')
@@ -493,7 +763,7 @@ class _HomeShellState extends State<HomeShell> {
       } catch (e) {
         debugPrint('Widget update skipped: $e');
       }
-    });
+    }, onError: (e) => debugPrint('Widget listen error: $e'));
   }
 
   Future<void> _updateProgress({
@@ -522,15 +792,17 @@ class _HomeShellState extends State<HomeShell> {
     }
     final newSockets = {..._filledSockets, if (addFilledSocket != null) addFilledSocket};
 
-    setState(() {
-      _sparks = newSparks;
-      _completedCount = newCompleted;
-      _freeEnvelopes = newEnvelopes;
-      _builtIds = newBuilt;
-      _stickers = newStickers;
-      _gems = newGems;
-      _filledSockets = newSockets;
-    });
+    if (mounted) {
+      setState(() {
+        _sparks = newSparks;
+        _completedCount = newCompleted;
+        _freeEnvelopes = newEnvelopes;
+        _builtIds = newBuilt;
+        _stickers = newStickers;
+        _gems = newGems;
+        _filledSockets = newSockets;
+      });
+    }
 
     await _progressRef.set({
       'sparks': newSparks,
@@ -548,6 +820,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _showToast(String msg) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -558,9 +831,49 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Вийти з акаунта?'),
+        content: const Text('Щоб знову відкрити містечко, знадобиться ввести пароль.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Скасувати'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: widget.palette.accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Вийти'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _progressSub?.cancel();
+      await _widgetSub?.cancel();
+      await FirebaseAuth.instance.signOut();
+    }
+  }
+
   void _openAddTaskSheet() {
     final controller = TextEditingController();
     DateTime? selectedDate;
+
+    Future<void> submit(BuildContext ctx) async {
+      final text = controller.text.trim();
+      if (text.isEmpty) return;
+      Navigator.pop(ctx);
+      await _tasksRef.add({
+        'title': text,
+        'done': false,
+        'deadline': selectedDate != null ? Timestamp.fromDate(selectedDate!) : null,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      await _updateProgress(sparksDelta: 1);
+      _showToast('Записано! +1 ✨');
+    }
 
     showModalBottomSheet(
       context: context,
@@ -595,6 +908,8 @@ class _HomeShellState extends State<HomeShell> {
                   TextField(
                     controller: controller,
                     autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => submit(ctx),
                     decoration: InputDecoration(
                       hintText: 'Що потрібно зробити або не забути?',
                       filled: true,
@@ -638,21 +953,7 @@ class _HomeShellState extends State<HomeShell> {
                           backgroundColor: widget.palette.accent,
                           foregroundColor: Colors.white,
                         ),
-                        onPressed: () async {
-                          final text = controller.text.trim();
-                          if (text.isEmpty) return;
-                          Navigator.pop(ctx);
-                          await _tasksRef.add({
-                            'title': text,
-                            'done': false,
-                            'deadline': selectedDate != null
-                                ? Timestamp.fromDate(selectedDate!)
-                                : null,
-                            'createdAt': FieldValue.serverTimestamp(),
-                          });
-                          await _updateProgress(sparksDelta: 1);
-                          _showToast('Записано! +1 ✨');
-                        },
+                        onPressed: () => submit(ctx),
                         child: const Text('Додати (+1 ✨)'),
                       ),
                     ],
@@ -743,16 +1044,26 @@ class _HomeShellState extends State<HomeShell> {
             tooltip: 'Кольори',
             onPressed: _openThemePicker,
           ),
+          IconButton(
+            icon: Icon(Icons.logout_rounded, color: p.muted, size: 21),
+            tooltip: 'Вийти',
+            onPressed: _confirmSignOut,
+          ),
         ],
       ),
-      body: IndexedStack(
-        index: _tabIndex,
-        children: [
-          _buildTasksTab(),
-          _buildLocationsTab(),
-          _buildJewelryTab(),
-          _buildAlbumTab(),
-        ],
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: IndexedStack(
+            index: _tabIndex,
+            children: [
+              _buildTasksTab(),
+              _buildLocationsTab(),
+              _buildJewelryTab(),
+              _buildAlbumTab(),
+            ],
+          ),
+        ),
       ),
       floatingActionButton: _tabIndex == 0
           ? FloatingActionButton.extended(
@@ -810,13 +1121,21 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
           Expanded(
-            child: StreamBuilder(
+            child: StreamBuilder<QuerySnapshot>>(
               stream: _tasksRef.orderBy('createdAt', descending: true).snapshots(),
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'Немає доступу до бази даних',
+                      style: TextStyle(color: widget.palette.muted),
+                    ),
+                  );
+                }
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final docs = (snapshot.data as dynamic).docs;
+                final docs = snapshot.data!.docs;
                 final undated = docs.where((d) => d.data()['deadline'] == null).toList();
                 final dated = docs.where((d) => d.data()['deadline'] != null).toList();
 
@@ -835,7 +1154,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _buildTaskList(
-    List docs, {
+    List<QueryDocumentSnapshot>> docs, {
     required bool isDated,
   }) {
     if (docs.isEmpty) {
@@ -885,11 +1204,10 @@ class _HomeShellState extends State<HomeShell> {
                     onChanged: (val) async {
                       final newDone = val ?? false;
                       await doc.reference.update({'done': newDone});
-                     if (newDone) {
+                      if (newDone) {
                         final onTime = deadline != null && !isOverdue;
                         final reward = onTime ? 8 : 5;
                         final rng = Random();
-                        // Шанс випадіння камінця: 60% за вчасний дедлайн, 30% за звичайну справу
                         final dropChance = onTime ? 0.60 : 0.30;
                         final bool gotGem = rng.nextDouble() < dropChance;
 
@@ -960,7 +1278,6 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  // ======================= ВКЛАДКА 2: МІСТЕЧКО =======================
   // ======================= ВКЛАДКА 2: МІСТЕЧКО =======================
   String _awakeningStageLabel(int builtCount, int totalCount) {
     if (builtCount == 0) return 'Спить';
@@ -1210,7 +1527,6 @@ class _HomeShellState extends State<HomeShell> {
                     keySuffix: 'preview',
                     fit: BoxFit.contain,
                   ),
-                  // Індикатор стану пробудження локації
                   Positioned(
                     top: 10,
                     right: 10,
@@ -1235,7 +1551,6 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                     ),
                   ),
-                  // Підказка-кнопка повноекранного перегляду
                   Positioned(
                     bottom: 10,
                     right: 10,
@@ -1350,7 +1665,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         const SizedBox(height: 8),
-        // Оксамитова дошка з вінтажною оправою та інтерактивними гніздами
         Expanded(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -1376,7 +1690,6 @@ class _HomeShellState extends State<HomeShell> {
                     height: boardSize,
                     child: Stack(
                       children: [
-                        // Зображення золотої оправи
                         Positioned.fill(
                           child: Image.asset(
                             piece.mountAsset,
@@ -1397,7 +1710,6 @@ class _HomeShellState extends State<HomeShell> {
                             ),
                           ),
                         ),
-                        // Гнізда для самоцвітів (DragTarget)
                         for (final socket in piece.sockets)
                           Positioned(
                             left: boardSize * socket.relX - (socket.size * scale) / 2,
@@ -1413,7 +1725,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         const SizedBox(height: 10),
-        // Дерев'яний лоток із самоцвітами для перетягування
         Container(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
