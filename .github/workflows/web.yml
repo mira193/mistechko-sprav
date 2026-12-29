@@ -33,6 +33,14 @@ jobs:
             flutter create --platforms=web .
           fi
 
+      - name: Update web icons
+        run: |
+          cp assets/icon.png web/favicon.png
+          cp assets/icon.png web/icons/Icon-192.png
+          cp assets/icon.png web/icons/Icon-512.png
+          cp assets/icon.png web/icons/Icon-maskable-192.png
+          cp assets/icon.png web/icons/Icon-maskable-512.png
+
       - name: Build web app
         run: |
           flutter pub get
