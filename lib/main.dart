@@ -111,40 +111,49 @@ const List<AppPalette> kPalettes = [
 class GemType {
   final String id;
   final String name;
+  final String assetPath;
   final Color color;
   final Color highlight;
 
-  const GemType(this.id, this.name, this.color, this.highlight);
+  const GemType(
+    this.id,
+    this.name,
+    this.assetPath,
+    this.color,
+    this.highlight,
+  );
 }
 
 const List<GemType> kGemTypes = [
-  GemType('ruby', 'Рубін', Color(0xFFC81D3A), Color(0xFFFF7A8F)),
-  GemType('amethyst', 'Аметист', Color(0xFF7E42A8), Color(0xFFD4A5FF)),
-  GemType('emerald', 'Смарагд', Color(0xFF188A55), Color(0xFF7BF0B5)),
-  GemType('sapphire', 'Сапфір', Color(0xFF234EA8), Color(0xFF88B4FF)),
-  GemType('topaz', 'Топаз', Color(0xFFD98B1E), Color(0xFFFFDF8A)),
+  GemType('ruby', 'Рубін', 'assets/gems/ruby.webp', Color(0xFFC81D3A), Color(0xFFFF7A8F)),
+  GemType('amethyst', 'Аметист', 'assets/gems/amethyst.webp', Color(0xFF7E42A8), Color(0xFFD4A5FF)),
+  GemType('emerald', 'Смарагд', 'assets/gems/emerald.webp', Color(0xFF188A55), Color(0xFF7BF0B5)),
+  GemType('sapphire', 'Сапфір', 'assets/gems/sapphire.webp', Color(0xFF234EA8), Color(0xFF88B4FF)),
+  GemType('topaz', 'Топаз', 'assets/gems/topaz.webp', Color(0xFFD98B1E), Color(0xFFFFDF8A)),
 ];
 
 class GemSocket {
   final String id;
   final String gemId;
-  final double relX; // 0.0 .. 1.0
-  final double relY; // 0.0 .. 1.0
+  final double relX; // 0.0 .. 1.0 відносно оправи
+  final double relY; // 0.0 .. 1.0 відносно оправи
   final double size;
 
-  const GemSocket(this.id, this.gemId, this.relX, this.relY, {this.size = 38});
+  const GemSocket(this.id, this.gemId, this.relX, this.relY, {this.size = 32});
 }
 
 class JewelryPiece {
   final String id;
   final String name;
   final String subtitle;
+  final String mountAsset;
   final List<GemSocket> sockets;
 
   const JewelryPiece({
     required this.id,
     required this.name,
     required this.subtitle,
+    required this.mountAsset,
     required this.sockets,
   });
 }
@@ -154,44 +163,47 @@ const List<JewelryPiece> kJewelryPieces = [
     id: 'heart_pendant',
     name: 'Кулон «Серце Містечка»',
     subtitle: 'Вінтажна золота оправа з рубіном у центрі',
+    mountAsset: 'assets/mounts/mount_pendant.webp',
     sockets: [
-      GemSocket('hp_1', 'ruby', 0.50, 0.50, size: 46),
-      GemSocket('hp_2', 'amethyst', 0.30, 0.32),
-      GemSocket('hp_3', 'amethyst', 0.70, 0.32),
-      GemSocket('hp_4', 'emerald', 0.24, 0.54),
-      GemSocket('hp_5', 'emerald', 0.76, 0.54),
-      GemSocket('hp_6', 'ruby', 0.36, 0.72),
-      GemSocket('hp_7', 'ruby', 0.64, 0.72),
-      GemSocket('hp_8', 'topaz', 0.50, 0.22, size: 34),
+      GemSocket('hp_1', 'ruby', 0.50, 0.57, size: 46),
+      GemSocket('hp_2', 'amethyst', 0.25, 0.43, size: 28),
+      GemSocket('hp_3', 'amethyst', 0.75, 0.43, size: 28),
+      GemSocket('hp_4', 'emerald', 0.19, 0.57, size: 28),
+      GemSocket('hp_5', 'emerald', 0.81, 0.57, size: 28),
+      GemSocket('hp_6', 'ruby', 0.34, 0.76, size: 28),
+      GemSocket('hp_7', 'ruby', 0.66, 0.76, size: 28),
+      GemSocket('hp_8', 'topaz', 0.50, 0.85, size: 26),
     ],
   ),
   JewelryPiece(
     id: 'evening_ring',
     name: 'Каблучка «Вечірня Зоря»',
     subtitle: 'Тонке золото з глибоким сапфіром і топазами',
+    mountAsset: 'assets/mounts/mount_ring.webp',
     sockets: [
-      GemSocket('er_1', 'sapphire', 0.50, 0.48, size: 48),
-      GemSocket('er_2', 'topaz', 0.25, 0.48),
-      GemSocket('er_3', 'topaz', 0.75, 0.48),
-      GemSocket('er_4', 'amethyst', 0.36, 0.28, size: 34),
-      GemSocket('er_5', 'amethyst', 0.64, 0.28, size: 34),
-      GemSocket('er_6', 'emerald', 0.50, 0.74, size: 34),
+      GemSocket('er_1', 'sapphire', 0.49, 0.39, size: 48),
+      GemSocket('er_2', 'topaz', 0.31, 0.44, size: 28),
+      GemSocket('er_3', 'topaz', 0.66, 0.36, size: 28),
+      GemSocket('er_4', 'amethyst', 0.38, 0.26, size: 24),
+      GemSocket('er_5', 'amethyst', 0.58, 0.24, size: 24),
+      GemSocket('er_6', 'emerald', 0.53, 0.54, size: 26),
     ],
   ),
   JewelryPiece(
     id: 'winter_brooch',
     name: 'Брошка «Зимовий Світанок»',
     subtitle: 'Ажурна зірка зі смарагдами та сапфірами',
+    mountAsset: 'assets/mounts/mount_brooch.webp',
     sockets: [
-      GemSocket('wb_1', 'emerald', 0.50, 0.50, size: 46),
-      GemSocket('wb_2', 'sapphire', 0.50, 0.20),
-      GemSocket('wb_3', 'sapphire', 0.50, 0.80),
-      GemSocket('wb_4', 'ruby', 0.22, 0.50),
-      GemSocket('wb_5', 'ruby', 0.78, 0.50),
-      GemSocket('wb_6', 'topaz', 0.30, 0.30, size: 32),
-      GemSocket('wb_7', 'topaz', 0.70, 0.30, size: 32),
-      GemSocket('wb_8', 'amethyst', 0.30, 0.70, size: 32),
-      GemSocket('wb_9', 'amethyst', 0.70, 0.70, size: 32),
+      GemSocket('wb_1', 'emerald', 0.50, 0.50, size: 42),
+      GemSocket('wb_2', 'sapphire', 0.50, 0.26, size: 28),
+      GemSocket('wb_3', 'sapphire', 0.50, 0.74, size: 28),
+      GemSocket('wb_4', 'ruby', 0.26, 0.50, size: 28),
+      GemSocket('wb_5', 'ruby', 0.74, 0.50, size: 28),
+      GemSocket('wb_6', 'topaz', 0.34, 0.34, size: 24),
+      GemSocket('wb_7', 'topaz', 0.66, 0.34, size: 24),
+      GemSocket('wb_8', 'amethyst', 0.34, 0.66, size: 24),
+      GemSocket('wb_9', 'amethyst', 0.66, 0.66, size: 24),
     ],
   ),
 ];
@@ -201,14 +213,12 @@ class BuildingItem {
   final String id;
   final String name;
   final int cost;
-  final String assetPath;
   final IconData fallbackIcon;
 
   const BuildingItem(
     this.id,
     this.name,
     this.cost,
-    this.assetPath,
     this.fallbackIcon,
   );
 }
@@ -217,7 +227,8 @@ class LocationData {
   final String id;
   final String name;
   final String subtitle;
-  final String bgAsset;
+  final String unlitBgAsset;
+  final String litBgAsset;
   final List<Color> fallbackGradient;
   final List<BuildingItem> items;
 
@@ -225,7 +236,8 @@ class LocationData {
     required this.id,
     required this.name,
     required this.subtitle,
-    required this.bgAsset,
+    required this.unlitBgAsset,
+    required this.litBgAsset,
     required this.fallbackGradient,
     required this.items,
   });
@@ -236,64 +248,98 @@ const List<LocationData> kLocations = [
     id: 'evening_street',
     name: 'Вечірня Вулиця',
     subtitle: 'Бруківка, теплі вікна й аромат свіжої випічки',
-    bgAsset: 'assets/locations/evening_street_bg.png',
+    unlitBgAsset: 'assets/locations/evening_street_unlit.webp',
+    litBgAsset: 'assets/locations/evening_street_lit.webp',
     fallbackGradient: [Color(0xFF232B42), Color(0xFF4A3B52), Color(0xFF8A5A4A)],
     items: [
-      BuildingItem('es_lanterns', 'Старовинні ліхтарі', 20, 'assets/locations/es_lanterns.png', Icons.light),
-      BuildingItem('es_cats', 'Котики на підвіконні', 25, 'assets/locations/es_cats.png', Icons.pets),
-      BuildingItem('es_bench', 'Лавка під липою', 35, 'assets/locations/es_bench.png', Icons.weekend),
-      BuildingItem('es_flowers', 'Квіткові вазони', 40, 'assets/locations/es_flowers.png', Icons.local_florist),
-      BuildingItem('es_cafe', 'Кав\'ярня «Зоря»', 65, 'assets/locations/es_cafe.png', Icons.local_cafe),
-      BuildingItem('es_bookshop', 'Книгарня на розі', 85, 'assets/locations/es_bookshop.png', Icons.menu_book),
-      BuildingItem('es_bakery', 'Пекарня з круасанами', 110, 'assets/locations/es_bakery.png', Icons.bakery_dining),
-      BuildingItem('es_tower', 'Вежа з годинником', 160, 'assets/locations/es_tower.png', Icons.account_balance),
+      BuildingItem('es_lanterns', 'Старовинні ліхтарі', 20, Icons.light),
+      BuildingItem('es_cats', 'Котики на підвіконні', 25, Icons.pets),
+      BuildingItem('es_bench', 'Лавка під липою', 35, Icons.weekend),
+      BuildingItem('es_flowers', 'Квіткові вазони', 40, Icons.local_florist),
+      BuildingItem('es_cafe', 'Кав\'ярня «Зоря»', 65, Icons.local_cafe),
+      BuildingItem('es_bookshop', 'Книгарня на розі', 85, Icons.menu_book),
+      BuildingItem('es_bakery', 'Пекарня з круасанами', 110, Icons.bakery_dining),
+      BuildingItem('es_tower', 'Вежа з годинником', 160, Icons.account_balance),
     ],
   ),
   LocationData(
     id: 'quiet_embankment',
     name: 'Тиха Набережна',
     subtitle: 'Відблиски ліхтарів на воді й тихі човники',
-    bgAsset: 'assets/locations/quiet_embankment_bg.png',
+    unlitBgAsset: 'assets/locations/embankment_unlit.webp',
+    litBgAsset: 'assets/locations/embankment_lit.webp',
     fallbackGradient: [Color(0xFF1A2D3D), Color(0xFF2E5266), Color(0xFF537A82)],
     items: [
-      BuildingItem('qe_fireflies', 'Світлячки над водою', 20, 'assets/locations/qe_fireflies.png', Icons.auto_awesome),
-      BuildingItem('qe_reeds', 'Очерет і латаття', 30, 'assets/locations/qe_reeds.png', Icons.grass),
-      BuildingItem('qe_pier', 'Дерев\'яний причал', 45, 'assets/locations/qe_pier.png', Icons.anchor),
-      BuildingItem('qe_boat', 'Човник із ліхтариком', 60, 'assets/locations/qe_boat.png', Icons.directions_boat),
-      BuildingItem('qe_gazebo', 'Альтанка для чаю', 80, 'assets/locations/qe_gazebo.png', Icons.holiday_village),
-      BuildingItem('qe_willow', 'Плакуча верба', 95, 'assets/locations/qe_willow.png', Icons.park),
-      BuildingItem('qe_bridge', 'Кам\'яний місток', 130, 'assets/locations/qe_bridge.png', Icons.architecture),
-      BuildingItem('qe_lighthouse', 'Маяк на мисі', 180, 'assets/locations/qe_lighthouse.png', Icons.cell_tower),
+      BuildingItem('qe_fireflies', 'Світлячки над водою', 20, Icons.auto_awesome),
+      BuildingItem('qe_reeds', 'Очерет і латаття', 30, Icons.grass),
+      BuildingItem('qe_pier', 'Дерев\'яний причал', 45, Icons.anchor),
+      BuildingItem('qe_boat', 'Човник із ліхтариком', 60, Icons.directions_boat),
+      BuildingItem('qe_gazebo', 'Альтанка для чаю', 80, Icons.holiday_village),
+      BuildingItem('qe_willow', 'Плакуча верба', 95, Icons.park),
+      BuildingItem('qe_bridge', 'Кам\'яний місток', 130, Icons.architecture),
+      BuildingItem('qe_lighthouse', 'Маяк на мисі', 180, Icons.cell_tower),
     ],
   ),
   LocationData(
     id: 'winter_square',
     name: 'Зимова Площа',
     subtitle: 'Тихий сніг, гірлянди й теплий глінтвейн',
-    bgAsset: 'assets/locations/winter_square_bg.png',
+    unlitBgAsset: 'assets/locations/winter_square_unlit.webp',
+    litBgAsset: 'assets/locations/winter_square_lit.webp',
     fallbackGradient: [Color(0xFF1E263B), Color(0xFF394B6E), Color(0xFF6B7F9E)],
     items: [
-      BuildingItem('ws_garlands', 'Теплі гірлянди', 25, 'assets/locations/ws_garlands.png', Icons.flare),
-      BuildingItem('ws_snowman', 'Сніговик у шарфі', 30, 'assets/locations/ws_snowman.png', Icons.ac_unit),
-      BuildingItem('ws_cocoa', 'Ятка з какао', 55, 'assets/locations/ws_cocoa.png', Icons.coffee),
-      BuildingItem('ws_postbox', 'Святкова пошта', 70, 'assets/locations/ws_postbox.png', Icons.markunread_mailbox),
-      BuildingItem('ws_rink', 'Затишна ковзанка', 95, 'assets/locations/ws_rink.png', Icons.ice_skating),
-      BuildingItem('ws_carousel', 'Вінтажна карусель', 125, 'assets/locations/ws_carousel.png', Icons.attractions),
-      BuildingItem('ws_fountain', 'Крижаний фонтан', 145, 'assets/locations/ws_fountain.png', Icons.water_drop),
-      BuildingItem('ws_tree', 'Головна ялинка', 180, 'assets/locations/ws_tree.png', Icons.forest),
+      BuildingItem('ws_garlands', 'Теплі гірлянди', 25, Icons.flare),
+      BuildingItem('ws_snowman', 'Сніговик у шарфі', 30, Icons.ac_unit),
+      BuildingItem('ws_cocoa', 'Ятка з какао', 55, Icons.coffee),
+      BuildingItem('ws_postbox', 'Святкова пошта', 70, Icons.markunread_mailbox),
+      BuildingItem('ws_rink', 'Затишна ковзанка', 95, Icons.ice_skating),
+      BuildingItem('ws_carousel', 'Вінтажна карусель', 125, Icons.attractions),
+      BuildingItem('ws_fountain', 'Крижаний фонтан', 145, Icons.water_drop),
+      BuildingItem('ws_tree', 'Головна ялинка', 180, Icons.forest),
     ],
   ),
 ];
 
-const List<String> kStickerTitles = [
-  'Горнятко какао', 'Теплий плед', 'Свічка з корицею', 'Круасан',
-  'Клубок пряжі', 'В\'язані шкарпетки', 'Записник', 'Чорнильна ручка',
-  'Рудий котик', 'Сонна сова', 'Їжачок у шарфі', 'Лисичка з ліхтарем',
-  'Білочка з горіхом', 'Горобчик', 'Кіт-бібліотекар', 'Щеня на лавці',
-  'Старий ліхтар', 'Ключ від вежі', 'Поштова листівка', 'Вінтажний велосипед',
-  'Парасолька', 'Вивіска кав\'ярні', 'Кам\'яна бруківка', 'Флюгер на даху',
-  'Падаюча зірка', 'Півмісяць', 'Компас мрій', 'Скляна куля зі снігом',
-  'Кишеньковий годинник', 'Магічний ліхтарик', 'Золотий жолудь', 'Серце містечка',
+class StickerItem {
+  final String title;
+  final String assetPath;
+
+  const StickerItem(this.title, this.assetPath);
+}
+
+const List<StickerItem> kStickerItems = [
+  StickerItem('Горнятко какао', 'assets/stickers/sticker_01_cocoa.webp'),
+  StickerItem('Теплий плед', 'assets/stickers/sticker_02_blanket.webp'),
+  StickerItem('Свічка з корицею', 'assets/stickers/sticker_03_candle.webp'),
+  StickerItem('Круасан', 'assets/stickers/sticker_04_croissant.webp'),
+  StickerItem('Клубок пряжі', 'assets/stickers/sticker_05_yarn.webp'),
+  StickerItem('В\'язані шкарпетки', 'assets/stickers/sticker_06_socks.webp'),
+  StickerItem('Записник', 'assets/stickers/sticker_07_notebook.webp'),
+  StickerItem('Чорнильна ручка', 'assets/stickers/sticker_08_ink_pen.webp'),
+  StickerItem('Рудий котик', 'assets/stickers/sticker_09_ginger_cat.webp'),
+  StickerItem('Сонна сова', 'assets/stickers/sticker_10_owl.webp'),
+  StickerItem('Їжачок у шарфі', 'assets/stickers/sticker_11_hedgehog.webp'),
+  StickerItem('Лисичка з ліхтарем', 'assets/stickers/sticker_12_fox.webp'),
+  StickerItem('Білочка з горіхом', 'assets/stickers/sticker_13_squirrel.webp'),
+  StickerItem('Горобчик', 'assets/stickers/sticker_14_sparrow.webp'),
+  StickerItem('Кіт-бібліотекар', 'assets/stickers/sticker_15_librarian_cat.webp'),
+  StickerItem('Щеня на лавці', 'assets/stickers/sticker_16_puppy.webp'),
+  StickerItem('Старий ліхтар', 'assets/stickers/sticker_17_street_lantern.webp'),
+  StickerItem('Ключ від вежі', 'assets/stickers/sticker_18_key.webp'),
+  StickerItem('Поштова листівка', 'assets/stickers/sticker_19_postcard.webp'),
+  StickerItem('Вінтажний велосипед', 'assets/stickers/sticker_20_bicycle.webp'),
+  StickerItem('Парасолька', 'assets/stickers/sticker_21_umbrella.webp'),
+  StickerItem('Вивіска кав\'ярні', 'assets/stickers/sticker_22_cafe_sign.webp'),
+  StickerItem('Кам\'яна бруківка', 'assets/stickers/sticker_23_cobblestones.webp'),
+  StickerItem('Флюгер на даху', 'assets/stickers/sticker_24_weathervane.webp'),
+  StickerItem('Падаюча зірка', 'assets/stickers/sticker_25_shooting_star.webp'),
+  StickerItem('Півмісяць', 'assets/stickers/sticker_26_moon.webp'),
+  StickerItem('Компас мрій', 'assets/stickers/sticker_27_compass.webp'),
+  StickerItem('Скляна куля зі снігом', 'assets/stickers/sticker_28_snow_globe.webp'),
+  StickerItem('Кишеньковий годинник', 'assets/stickers/sticker_29_pocket_watch.webp'),
+  StickerItem('Магічний ліхтарик', 'assets/stickers/sticker_30_magic_lantern.webp'),
+  StickerItem('Золотий жолудь', 'assets/stickers/sticker_31_golden_acorn.webp'),
+  StickerItem('Серце містечка', 'assets/stickers/sticker_32_heart_locket.webp'),
 ];
 
 // ======================= ГОЛОВНИЙ ДОДАТОК =======================
@@ -903,9 +949,62 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   // ======================= ВКЛАДКА 2: МІСТЕЧКО =======================
+  String _awakeningStageLabel(int builtCount, int totalCount) {
+    if (builtCount == 0) return 'Спить';
+    if (builtCount < 4) return 'Набирає кольорів';
+    if (builtCount < totalCount) return 'Запалює вогні';
+    return 'Сяє ✨';
+  }
+
+  Widget _buildLocationFallback(LocationData loc) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              loc.name,
+              style: GoogleFonts.cormorantGaramond(
+                fontSize: 30,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              loc.subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: loc.items
+                  .where((item) => _builtIds.contains(item.id))
+                  .map((item) => Chip(
+                        avatar: Icon(item.fallbackIcon, size: 16),
+                        label: Text(item.name),
+                      ))
+                  .toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildLocationsTab() {
     final loc = kLocations[_selectedLocationIdx];
     final p = widget.palette;
+    final builtCount = loc.items.where((item) => _builtIds.contains(item.id)).length;
+    final totalCount = loc.items.length;
+
+    // 0..4 споруд — плавно набирає кольору; 4..8 споруд — проявляються теплі вогні
+    final double targetSaturation = (builtCount / 4.0).clamp(0.0, 1.0);
+    final double glowOpacity = ((builtCount - 4) / 4.0).clamp(0.0, 1.0);
 
     return Column(
       children: [
@@ -939,62 +1038,100 @@ class _HomeShellState extends State<HomeShell> {
                 colors: loc.fallbackGradient,
               ),
             ),
-            child: InteractiveViewer(
-              minScale: 1.0,
-              maxScale: 2.5,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    loc.bgAsset,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              loc.name,
-                              style: GoogleFonts.cormorantGaramond(
-                                fontSize: 30,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              loc.subtitle,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                            const SizedBox(height: 16),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              alignment: WrapAlignment.center,
-                              children: loc.items
-                                  .where((item) => _builtIds.contains(item.id))
-                                  .map((item) => Chip(
-                                        avatar: Icon(item.fallbackIcon, size: 16),
-                                        label: Text(item.name),
-                                      ))
-                                  .toList(),
-                            ),
-                          ],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 2.5,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Нижній шар: «сонна» версія, що оживає від чорно-білої до кольорової
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(loc.id),
+                        tween: Tween<double>(
+                          begin: targetSaturation,
+                          end: targetSaturation,
+                        ),
+                        duration: const Duration(milliseconds: 900),
+                        curve: Curves.easeInOut,
+                        builder: (context, saturation, child) {
+                          return ColorFiltered(
+                            colorFilter: ColorFilter.matrix(<double>[
+                              0.2126 + 0.7874 * saturation,
+                              0.7152 - 0.7152 * saturation,
+                              0.0722 - 0.0722 * saturation,
+                              0,
+                              0,
+                              0.2126 - 0.2126 * saturation,
+                              0.7152 + 0.2848 * saturation,
+                              0.0722 - 0.0722 * saturation,
+                              0,
+                              0,
+                              0.2126 - 0.2126 * saturation,
+                              0.7152 - 0.7152 * saturation,
+                              0.0722 + 0.9278 * saturation,
+                              0,
+                              0,
+                              0,
+                              0,
+                              0,
+                              1,
+                              0,
+                            ]),
+                            child: child,
+                          );
+                        },
+                        child: Image.asset(
+                          loc.unlitBgAsset,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) => _buildLocationFallback(loc),
+                        ),
+                      ),
+                      // Верхній шар: «сяюча» версія з вогнями та ліхтарями
+                      AnimatedOpacity(
+                        key: ValueKey('${loc.id}_lit'),
+                        duration: const Duration(milliseconds: 1200),
+                        curve: Curves.easeInOut,
+                        opacity: glowOpacity,
+                        child: Image.asset(
+                          loc.litBgAsset,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Індикатор стану пробудження локації
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Text(
+                        '$builtCount/$totalCount • ${_awakeningStageLabel(builtCount, totalCount)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
-                  for (final item in loc.items)
-                    if (_builtIds.contains(item.id))
-                      Image.asset(
-                        item.assetPath,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1022,10 +1159,14 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                   title: Text(item.name),
                   trailing: built
-                      ? Text('Збудовано', style: TextStyle(color: p.accent, fontWeight: FontWeight.bold))
+                      ? Text(
+                          'Збудовано',
+                          style: TextStyle(color: p.accent, fontWeight: FontWeight.bold),
+                        )
                       : FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: canAfford ? p.accent : p.muted.withValues(alpha: 0.3),
+                            backgroundColor:
+                                canAfford ? p.accent : p.muted.withValues(alpha: 0.3),
                           ),
                           onPressed: canAfford
                               ? () async {
@@ -1085,7 +1226,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         const SizedBox(height: 8),
-        // Оксамитова дошка з інтерактивними гніздами
+        // Оксамитова дошка з вінтажною оправою та інтерактивними гніздами
         Expanded(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -1102,32 +1243,46 @@ class _HomeShellState extends State<HomeShell> {
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final w = constraints.maxWidth;
-                final h = constraints.maxHeight;
-                return Stack(
-                  children: [
-                    // Золота вінтажна рамка прикраси
-                    Center(
-                      child: Container(
-                        width: w * 0.72,
-                        height: h * 0.72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFFD9B262).withValues(alpha: 0.55),
-                            width: 4,
+                final boardSize = min(constraints.maxWidth, constraints.maxHeight) * 0.92;
+                final scale = (boardSize / 280.0).clamp(0.75, 1.35);
+
+                return Center(
+                  child: SizedBox(
+                    width: boardSize,
+                    height: boardSize,
+                    child: Stack(
+                      children: [
+                        // Зображення золотої оправи
+                        Positioned.fill(
+                          child: Image.asset(
+                            piece.mountAsset,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, __, ___) => Center(
+                              child: Container(
+                                width: boardSize * 0.78,
+                                height: boardSize * 0.78,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: const Color(0xFFD9B262).withValues(alpha: 0.55),
+                                    width: 4,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        // Гнізда для самоцвітів (DragTarget)
+                        for (final socket in piece.sockets)
+                          Positioned(
+                            left: boardSize * socket.relX - (socket.size * scale) / 2,
+                            top: boardSize * socket.relY - (socket.size * scale) / 2,
+                            child: _buildSocketTarget(socket, displaySize: socket.size * scale),
+                          ),
+                      ],
                     ),
-                    // Гнізда для самоцвітів (DragTarget)
-                    for (final socket in piece.sockets)
-                      Positioned(
-                        left: w * socket.relX - socket.size / 2,
-                        top: h * socket.relY - socket.size / 2,
-                        child: _buildSocketTarget(socket),
-                      ),
-                  ],
+                  ),
                 );
               },
             ),
@@ -1147,7 +1302,7 @@ class _HomeShellState extends State<HomeShell> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: kGemTypes.map((gem) {
               final count = _gems[gem.id] ?? 0;
-              final gemWidget = _buildGemVisual(gem, size: 36, dimmed: count == 0);
+              final gemWidget = _buildGemVisual(gem, size: 38, dimmed: count == 0);
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1156,9 +1311,9 @@ class _HomeShellState extends State<HomeShell> {
                           data: gem.id,
                           feedback: Material(
                             color: Colors.transparent,
-                            child: _buildGemVisual(gem, size: 46),
+                            child: _buildGemVisual(gem, size: 48),
                           ),
-                          childWhenDragging: _buildGemVisual(gem, size: 36, dimmed: true),
+                          childWhenDragging: _buildGemVisual(gem, size: 38, dimmed: true),
                           child: gemWidget,
                         )
                       : gemWidget,
@@ -1177,12 +1332,12 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  Widget _buildSocketTarget(GemSocket socket) {
+  Widget _buildSocketTarget(GemSocket socket, {required double displaySize}) {
     final gem = kGemTypes.firstWhere((g) => g.id == socket.gemId);
     final filled = _filledSockets.contains(socket.id);
 
     if (filled) {
-      return _buildGemVisual(gem, size: socket.size);
+      return _buildGemVisual(gem, size: displaySize);
     }
 
     return DragTarget<String>(
@@ -1198,18 +1353,18 @@ class _HomeShellState extends State<HomeShell> {
         final isHovering = candidateData.isNotEmpty;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          width: socket.size,
-          height: socket.size,
+          width: displaySize,
+          height: displaySize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: isHovering
-                ? gem.color.withValues(alpha: 0.45)
-                : Colors.black.withValues(alpha: 0.35),
+                ? gem.color.withValues(alpha: 0.5)
+                : Colors.black.withValues(alpha: 0.3),
             border: Border.all(
               color: isHovering
                   ? const Color(0xFFFFE58F)
-                  : gem.color.withValues(alpha: 0.75),
-              width: isHovering ? 3 : 2,
+                  : gem.color.withValues(alpha: 0.8),
+              width: isHovering ? 2.5 : 1.8,
             ),
             boxShadow: isHovering
                 ? [BoxShadow(color: gem.highlight.withValues(alpha: 0.8), blurRadius: 12)]
@@ -1218,8 +1373,8 @@ class _HomeShellState extends State<HomeShell> {
           child: Center(
             child: Icon(
               Icons.diamond_outlined,
-              size: socket.size * 0.45,
-              color: gem.highlight.withValues(alpha: 0.6),
+              size: displaySize * 0.45,
+              color: gem.highlight.withValues(alpha: 0.7),
             ),
           ),
         );
@@ -1230,33 +1385,30 @@ class _HomeShellState extends State<HomeShell> {
   Widget _buildGemVisual(GemType gem, {double size = 38, bool dimmed = false}) {
     return Opacity(
       opacity: dimmed ? 0.35 : 1.0,
-      child: Container(
+      child: Image.asset(
+        gem.assetPath,
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            center: const Alignment(-0.3, -0.35),
-            colors: [gem.highlight, gem.color, Colors.black87],
-            stops: const [0.05, 0.65, 1.0],
-          ),
-          border: Border.all(color: const Color(0xFFE6C57A), width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: gem.color.withValues(alpha: 0.5),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              center: const Alignment(-0.3, -0.35),
+              colors: [gem.highlight, gem.color, Colors.black87],
+              stops: const [0.05, 0.65, 1.0],
             ),
-          ],
-        ),
-        child: Center(
-          child: Container(
-            width: size * 0.45,
-            height: size * 0.45,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1),
-            ),
+            border: Border.all(color: const Color(0xFFE6C57A), width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: gem.color.withValues(alpha: 0.5),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
         ),
       ),
@@ -1282,14 +1434,14 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               Expanded(
                 child: Text(
-                  'Зібрано ${_stickers.length} з ${kStickerTitles.length}',
+                  'Зібрано ${_stickers.length} з ${kStickerItems.length}',
                   style: TextStyle(color: p.muted, fontWeight: FontWeight.w600),
                 ),
               ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: p.accent),
                 onPressed: (_freeEnvelopes > 0 || _sparks >= 25) &&
-                        _stickers.length < kStickerTitles.length
+                        _stickers.length < kStickerItems.length
                     ? _openEnvelope
                     : null,
                 icon: const Icon(Icons.mail_outline),
@@ -1332,7 +1484,9 @@ class _HomeShellState extends State<HomeShell> {
             itemCount: 8,
             itemBuilder: (ctx, i) {
               final idx = startIdx + i;
+              final sticker = kStickerItems[idx];
               final unlocked = _stickers.contains(idx);
+
               return Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -1350,16 +1504,22 @@ class _HomeShellState extends State<HomeShell> {
                     if (unlocked)
                       Expanded(
                         child: Image.asset(
-                          'assets/stickers/sticker_${idx + 1}.png',
+                          sticker.assetPath,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
                           errorBuilder: (_, __, ___) =>
                               Icon(Icons.auto_awesome, size: 40, color: p.gold),
                         ),
                       )
                     else
-                      Icon(Icons.lock_outline, size: 32, color: p.muted.withValues(alpha: 0.4)),
+                      Icon(
+                        Icons.lock_outline,
+                        size: 32,
+                        color: p.muted.withValues(alpha: 0.4),
+                      ),
                     const SizedBox(height: 8),
                     Text(
-                      unlocked ? kStickerTitles[idx] : '???',
+                      unlocked ? sticker.title : '???',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -1378,12 +1538,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openEnvelope() async {
-    final remaining = List.generate(kStickerTitles.length, (i) => i)
+    final remaining = List.generate(kStickerItems.length, (i) => i)
         .where((i) => !_stickers.contains(i))
         .toList();
     if (remaining.isEmpty) return;
 
     final chosen = remaining[Random().nextInt(remaining.length)];
+    final sticker = kStickerItems[chosen];
+
     if (_freeEnvelopes > 0) {
       await _updateProgress(envelopesDelta: -1, addStickerIdx: chosen);
     } else {
@@ -1395,7 +1557,24 @@ class _HomeShellState extends State<HomeShell> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Нова наліпка! ✨'),
-        content: Text('У ваш альбом вклеєно:\n«${kStickerTitles[chosen]}»'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 120,
+              child: Image.asset(
+                sticker.assetPath,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(Icons.auto_awesome, size: 48),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'У ваш альбом вклеєно:\n«${sticker.title}»',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
