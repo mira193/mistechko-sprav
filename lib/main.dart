@@ -434,7 +434,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
+    return StreamBuilder(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -679,13 +679,13 @@ class _HomeShellState extends State<HomeShell> {
   int _albumSpread = 0;
 
   final _db = FirebaseFirestore.instance;
-  DocumentReference> get _progressRef =>
+  late final _progressRef =
       _db.collection('users').doc('default_user').collection('meta').doc('progress');
-  CollectionReference> get _tasksRef =>
+  late final _tasksRef =
       _db.collection('users').doc('default_user').collection('tasks');
 
-  StreamSubscription<DocumentSnapshot>>? _progressSub;
-  StreamSubscription<QuerySnapshot>>? _widgetSub;
+  StreamSubscription? _progressSub;
+  StreamSubscription? _widgetSub;
 
   int _sparks = 0;
   int _completedCount = 0;
@@ -731,7 +731,7 @@ class _HomeShellState extends State<HomeShell> {
       }
       final data = snap.data();
       if (data == null || !mounted) return;
-      final rawGems = data['gems'] as Map<String, dynamic>?;
+      final rawGems = data['gems'] as Map?;
       setState(() {
         _sparks = (data['sparks'] ?? 0) as int;
         _completedCount = (data['completedCount'] ?? 0) as int;
@@ -739,7 +739,7 @@ class _HomeShellState extends State<HomeShell> {
         _builtIds = Set<String>.from(data['builtIds'] ?? []);
         _stickers = Set<int>.from(data['stickers'] ?? []);
         if (rawGems != null) {
-          _gems = rawGems.map((k, v) => MapEntry(k, (v as num).toInt()));
+          _gems = rawGems.map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
         }
         _filledSockets = Set<String>.from(data['filledSockets'] ?? []);
       });
@@ -1121,7 +1121,7 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>>(
+            child: StreamBuilder(
               stream: _tasksRef.orderBy('createdAt', descending: true).snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
@@ -1154,7 +1154,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _buildTaskList(
-    List<QueryDocumentSnapshot>> docs, {
+    List docs, {
     required bool isDated,
   }) {
     if (docs.isEmpty) {
@@ -1338,7 +1338,6 @@ class _HomeShellState extends State<HomeShell> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Нижній шар: «сонна» версія, що оживає від чорно-білої до кольорової
         TweenAnimationBuilder<double>(
           key: ValueKey('${loc.id}_unlit_$keySuffix'),
           tween: Tween<double>(
@@ -1381,7 +1380,6 @@ class _HomeShellState extends State<HomeShell> {
             errorBuilder: (_, __, ___) => _buildLocationFallback(loc),
           ),
         ),
-        // Верхній шар: «сяюча» версія з вогнями та ліхтарями
         AnimatedOpacity(
           key: ValueKey('${loc.id}_lit_$keySuffix'),
           duration: const Duration(milliseconds: 1200),
