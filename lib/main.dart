@@ -375,9 +375,9 @@ class _HomeShellState extends State<HomeShell> {
   int _albumSpread = 0;
 
   final _db = FirebaseFirestore.instance;
-  DocumentReference> get _progressRef =>
+  get _progressRef =>
       _db.collection('users').doc('default_user').collection('meta').doc('progress');
-  CollectionReference> get _tasksRef =>
+  get _tasksRef =>
       _db.collection('users').doc('default_user').collection('tasks');
 
   int _sparks = 15;
@@ -764,7 +764,7 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>>(
+            child: StreamBuilder(
               stream: _tasksRef.orderBy('createdAt', descending: true).snapshots(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
@@ -789,7 +789,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _buildTaskList(
-    List<QueryDocumentSnapshot>> docs, {
+    List docs, {
     required bool isDated,
   }) {
     if (docs.isEmpty) {
