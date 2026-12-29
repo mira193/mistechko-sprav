@@ -426,17 +426,17 @@ class _HomeShellState extends State<HomeShell> {
   get _tasksRef =>
       _db.collection('users').doc('default_user').collection('tasks');
 
-  int _sparks = 15;
+  int _sparks = 0;
   int _completedCount = 0;
   int _freeEnvelopes = 0;
   Set<String> _builtIds = {};
   Set<int> _stickers = {};
   Map<String, int> _gems = {
-    'ruby': 2,
-    'amethyst': 2,
-    'emerald': 1,
-    'sapphire': 1,
-    'topaz': 1,
+    'ruby': 0,
+    'amethyst': 0,
+    'emerald': 0,
+    'sapphire': 0,
+    'topaz': 0,
   };
   Set<String> _filledSockets = {};
 
@@ -885,17 +885,29 @@ class _HomeShellState extends State<HomeShell> {
                     onChanged: (val) async {
                       final newDone = val ?? false;
                       await doc.reference.update({'done': newDone});
-                      if (newDone) {
+                     if (newDone) {
                         final onTime = deadline != null && !isOverdue;
                         final reward = onTime ? 8 : 5;
-                        final droppedGem = kGemTypes[Random().nextInt(kGemTypes.length)];
-                        final gemCount = onTime ? 2 : 1;
-                        await _updateProgress(
-                          sparksDelta: reward,
-                          completedDelta: 1,
-                          gemsDelta: {droppedGem.id: gemCount},
-                        );
-                        _showToast('+$reward ✨ та +$gemCount ${droppedGem.name} 💎');
+                        final rng = Random();
+                        // Шанс випадіння камінця: 60% за вчасний дедлайн, 30% за звичайну справу
+                        final dropChance = onTime ? 0.60 : 0.30;
+                        final bool gotGem = rng.nextDouble() < dropChance;
+
+                        if (gotGem) {
+                          final droppedGem = kGemTypes[rng.nextInt(kGemTypes.length)];
+                          await _updateProgress(
+                            sparksDelta: reward,
+                            completedDelta: 1,
+                            gemsDelta: {droppedGem.id: 1},
+                          );
+                          _showToast('+$reward ✨ та +1 ${droppedGem.name} 💎');
+                        } else {
+                          await _updateProgress(
+                            sparksDelta: reward,
+                            completedDelta: 1,
+                          );
+                          _showToast('+$reward ✨');
+                        }
                       }
                     },
                   ),
