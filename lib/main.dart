@@ -949,6 +949,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   // ======================= ВКЛАДКА 2: МІСТЕЧКО =======================
+  // ======================= ВКЛАДКА 2: МІСТЕЧКО =======================
   String _awakeningStageLabel(int builtCount, int totalCount) {
     if (builtCount == 0) return 'Спить';
     if (builtCount < 4) return 'Набирає кольорів';
@@ -996,15 +997,164 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Widget _buildAwakeningArt(
+    LocationData loc,
+    int builtCount, {
+    required String keySuffix,
+    BoxFit fit = BoxFit.contain,
+  }) {
+    final double targetSaturation = (builtCount / 4.0).clamp(0.0, 1.0);
+    final double glowOpacity = ((builtCount - 4) / 4.0).clamp(0.0, 1.0);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Нижній шар: «сонна» версія, що оживає від чорно-білої до кольорової
+        TweenAnimationBuilder<double>(
+          key: ValueKey('${loc.id}_unlit_$keySuffix'),
+          tween: Tween<double>(
+            begin: targetSaturation,
+            end: targetSaturation,
+          ),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeInOut,
+          builder: (context, saturation, child) {
+            return ColorFiltered(
+              colorFilter: ColorFilter.matrix(<double>[
+                0.2126 + 0.7874 * saturation,
+                0.7152 - 0.7152 * saturation,
+                0.0722 - 0.0722 * saturation,
+                0,
+                0,
+                0.2126 - 0.2126 * saturation,
+                0.7152 + 0.2848 * saturation,
+                0.0722 - 0.0722 * saturation,
+                0,
+                0,
+                0.2126 - 0.2126 * saturation,
+                0.7152 - 0.7152 * saturation,
+                0.0722 + 0.9278 * saturation,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+              ]),
+              child: child,
+            );
+          },
+          child: Image.asset(
+            loc.unlitBgAsset,
+            fit: fit,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => _buildLocationFallback(loc),
+          ),
+        ),
+        // Верхній шар: «сяюча» версія з вогнями та ліхтарями
+        AnimatedOpacity(
+          key: ValueKey('${loc.id}_lit_$keySuffix'),
+          duration: const Duration(milliseconds: 1200),
+          curve: Curves.easeInOut,
+          opacity: glowOpacity,
+          child: Image.asset(
+            loc.litBgAsset,
+            fit: fit,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openLocationFullscreen(LocationData loc, int builtCount) {
+    final totalCount = loc.items.length;
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (ctx) => Scaffold(
+          backgroundColor: const Color(0xFF141720),
+          body: SafeArea(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 56),
+                      child: AspectRatio(
+                        aspectRatio: 3 / 4,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: _buildAwakeningArt(
+                            loc,
+                            builtCount,
+                            keySuffix: 'fullscreen',
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 16,
+                  right: 12,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              loc.name,
+                              style: GoogleFonts.cormorantGaramond(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              '$builtCount/$totalCount • ${_awakeningStageLabel(builtCount, totalCount)}',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black.withValues(alpha: 0.45),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Закрити',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLocationsTab() {
     final loc = kLocations[_selectedLocationIdx];
     final p = widget.palette;
     final builtCount = loc.items.where((item) => _builtIds.contains(item.id)).length;
     final totalCount = loc.items.length;
-
-    // 0..4 споруд — плавно набирає кольору; 4..8 споруд — проявляються теплі вогні
-    final double targetSaturation = (builtCount / 4.0).clamp(0.0, 1.0);
-    final double glowOpacity = ((builtCount - 4) / 4.0).clamp(0.0, 1.0);
 
     return Column(
       children: [
@@ -1026,112 +1176,74 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         Expanded(
-          flex: 5,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: loc.fallbackGradient,
-              ),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                InteractiveViewer(
-                  minScale: 1.0,
-                  maxScale: 2.5,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Нижній шар: «сонна» версія, що оживає від чорно-білої до кольорової
-                      TweenAnimationBuilder<double>(
-                        key: ValueKey(loc.id),
-                        tween: Tween<double>(
-                          begin: targetSaturation,
-                          end: targetSaturation,
-                        ),
-                        duration: const Duration(milliseconds: 900),
-                        curve: Curves.easeInOut,
-                        builder: (context, saturation, child) {
-                          return ColorFiltered(
-                            colorFilter: ColorFilter.matrix(<double>[
-                              0.2126 + 0.7874 * saturation,
-                              0.7152 - 0.7152 * saturation,
-                              0.0722 - 0.0722 * saturation,
-                              0,
-                              0,
-                              0.2126 - 0.2126 * saturation,
-                              0.7152 + 0.2848 * saturation,
-                              0.0722 - 0.0722 * saturation,
-                              0,
-                              0,
-                              0.2126 - 0.2126 * saturation,
-                              0.7152 - 0.7152 * saturation,
-                              0.0722 + 0.9278 * saturation,
-                              0,
-                              0,
-                              0,
-                              0,
-                              0,
-                              1,
-                              0,
-                            ]),
-                            child: child,
-                          );
-                        },
-                        child: Image.asset(
-                          loc.unlitBgAsset,
-                          fit: BoxFit.cover,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, __, ___) => _buildLocationFallback(loc),
-                        ),
-                      ),
-                      // Верхній шар: «сяюча» версія з вогнями та ліхтарями
-                      AnimatedOpacity(
-                        key: ValueKey('${loc.id}_lit'),
-                        duration: const Duration(milliseconds: 1200),
-                        curve: Curves.easeInOut,
-                        opacity: glowOpacity,
-                        child: Image.asset(
-                          loc.litBgAsset,
-                          fit: BoxFit.cover,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                        ),
-                      ),
-                    ],
-                  ),
+          flex: 6,
+          child: GestureDetector(
+            onTap: () => _openLocationFullscreen(loc, builtCount),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF7F2),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: p.muted.withValues(alpha: 0.18),
                 ),
-                // Індикатор стану пробудження локації
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildAwakeningArt(
+                    loc,
+                    builtCount,
+                    keySuffix: 'preview',
+                    fit: BoxFit.contain,
+                  ),
+                  // Індикатор стану пробудження локації
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        '$builtCount/$totalCount • ${_awakeningStageLabel(builtCount, totalCount)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        child: Text(
+                          '$builtCount/$totalCount • ${_awakeningStageLabel(builtCount, totalCount)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  // Підказка-кнопка повноекранного перегляду
+                  Positioned(
+                    bottom: 10,
+                    right: 10,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.fullscreen_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
