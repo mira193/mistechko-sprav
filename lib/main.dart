@@ -153,8 +153,8 @@ const List<GemType> kGemTypes = [
 class GemSocket {
   final String id;
   final String gemId;
-  final double relX; // 0.0 .. 1.0 відносно оправи
-  final double relY; // 0.0 .. 1.0 відносно оправи
+  final double relX;
+  final double relY;
   final double size;
 
   const GemSocket(this.id, this.gemId, this.relX, this.relY, {this.size = 28});
@@ -360,6 +360,76 @@ const List<StickerItem> kStickerItems = [
   StickerItem('Серце містечка', 'assets/stickers/sticker_32_heart_locket.webp'),
 ];
 
+// ======================= ДОПОМІЖНІ ФУНКЦІЇ ДАТ І РУТИН =======================
+const List<String> kWeekdayShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const List<String> kWeekdayFull = [
+  'Понеділок',
+  'Вівторок',
+  'Середа',
+  'Четвер',
+  'П\'ятниця',
+  'Субота',
+  'Неділя',
+];
+
+DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+DateTime _nextOccurrence({
+  required DateTime from,
+  required String repeatType,
+  required List<int> repeatDays,
+}) {
+  final start = _dateOnly(from);
+  if (repeatType == 'daily') {
+    return start;
+  }
+  if (repeatType == 'weekdays') {
+    final validDays = repeatDays.where((d) => d >= 1 && d <= 7).toSet();
+    if (validDays.isEmpty) return start;
+    for (int offset = 0; offset < 14; offset++) {
+      final candidate = start.add(Duration(days: offset));
+      if (validDays.contains(candidate.weekday)) {
+        return candidate;
+      }
+    }
+  }
+  return start;
+}
+
+String _formatRepeatLabel(String repeatType, List<int> repeatDays) {
+  if (repeatType == 'daily') return 'Щодня';
+  if (repeatType == 'weekdays') {
+    final sorted = repeatDays.where((d) => d >= 1 && d <= 7).toSet().toList()..sort();
+    if (sorted.length == 7) return 'Щодня';
+    if (sorted.isEmpty) return 'Рутина';
+    return sorted.map((d) => kWeekdayShort[d - 1]).join(', ');
+  }
+  return '';
+}
+
+List> _parseSubtasks(dynamic raw) {
+  if (raw is! List) return [];
+  return raw
+      .whereType()
+      .map((m) => <String, dynamic>{
+            'id': (m['id'] ?? '').toString(),
+            'title': (m['title'] ?? '').toString(),
+            'done': m['done'] == true,
+            'rewarded': m['rewarded'] == true,
+          })
+      .where((m) => (m['title'] as String).trim().isNotEmpty)
+      .toList();
+}
+
+String _pluralTasks(int n) {
+  final mod100 = n % 100;
+  final mod10 = n % 10;
+  if (mod100 >= 11 && mod100 <= 19) return 'справ';
+  if (mod10 == 1) return 'справу';
+  if (mod10 >= 2 && mod10 <= 4) return 'справи';
+  return 'справ';
+}
+
 // ======================= ГОЛОВНИЙ ДОДАТОК =======================
 class MistechkoApp extends StatefulWidget {
   const MistechkoApp({super.key});
@@ -434,7 +504,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder(
+    return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -672,11 +742,12 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
   int _selectedLocationIdx = 0;
   int _selectedJewelryIdx = 0;
   int _albumSpread = 0;
+  late final TabController _tasksTabController;
 
   final _db = FirebaseFirestore.instance;
   late final _progressRef =
@@ -704,12 +775,14 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    _tasksTabController = TabController(length: 3, vsync: this);
     _listenProgress();
     _listenTasksForWidget();
   }
 
   @override
   void dispose() {
+    _tasksTabController.dispose();
     _progressSub?.cancel();
     _widgetSub?.cancel();
     super.dispose();
@@ -749,7 +822,20 @@ class _HomeShellState extends State<HomeShell> {
   void _listenTasksForWidget() {
     if (kIsWeb) return;
     _widgetSub = _tasksRef.where('done', isEqualTo: false).snapshots().listen((snap) async {
-      final titles = snap.docs
+      final todayStart = _dateOnly(DateTime.now());
+      final docs = List<QueryDocumentSnapshot>>.from(snap.docs);
+      docs.sort((a, b) {
+        final da = (a.data()['deadline'] as Timestamp?)?.toDate();
+        final db = (b.data()['deadline'] as Timestamp?)?.toDate();
+        final aToday = da != null && !_dateOnly(da).isAfter(todayStart);
+        final bToday = db != null && !_dateOnly(db).isAfter(todayStart);
+        if (aToday != bToday) return aToday ? -1 : 1;
+        if (da != null && db != null) return da.compareTo(db);
+        if (da != null) return -1;
+        if (db != null) return 1;
+        return 0;
+      });
+      final titles = docs
           .take(5)
           .map((d) => '• ${(d.data()['title'] ?? '')}')
           .join('\n');
@@ -819,6 +905,32 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _grantCompletionReward({
+    required bool onTime,
+    String extraSuffix = '',
+  }) async {
+    final reward = onTime ? 8 : 5;
+    final rng = Random();
+    final dropChance = onTime ? 0.60 : 0.30;
+    final bool gotGem = rng.nextDouble() < dropChance;
+
+    if (gotGem) {
+      final droppedGem = kGemTypes[rng.nextInt(kGemTypes.length)];
+      await _updateProgress(
+        sparksDelta: reward,
+        completedDelta: 1,
+        gemsDelta: {droppedGem.id: 1},
+      );
+      _showToast('+$reward ✨ та +1 ${droppedGem.name} 💎$extraSuffix');
+    } else {
+      await _updateProgress(
+        sparksDelta: reward,
+        completedDelta: 1,
+      );
+      _showToast('+$reward ✨$extraSuffix');
+    }
+  }
+
   void _showToast(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -857,23 +969,10 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  void _openAddTaskSheet() {
-    final controller = TextEditingController();
-    DateTime? selectedDate;
-
-    Future<void> submit(BuildContext ctx) async {
-      final text = controller.text.trim();
-      if (text.isEmpty) return;
-      Navigator.pop(ctx);
-      await _tasksRef.add({
-        'title': text,
-        'done': false,
-        'deadline': selectedDate != null ? Timestamp.fromDate(selectedDate!) : null,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      await _updateProgress(sparksDelta: 1);
-      _showToast('Записано! +1 ✨');
-    }
+  void _openTaskSheet({
+    QueryDocumentSnapshot>? existingDoc,
+  }) {
+    final defaultToThoughtBasket = existingDoc == null && _tasksTabController.index == 1;
 
     showModalBottomSheet(
       context: context,
@@ -882,89 +981,172 @@ class _HomeShellState extends State<HomeShell> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Нова справа',
-                    style: GoogleFonts.cormorantGaramond(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: widget.palette.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => submit(ctx),
-                    decoration: InputDecoration(
-                      hintText: 'Що потрібно зробити або не забути?',
-                      filled: true,
-                      fillColor: widget.palette.bg,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: DateTime.now(),
-                            firstDate: DateTime.now().subtract(const Duration(days: 1)),
-                            lastDate: DateTime.now().add(const Duration(days: 365)),
-                          );
-                          if (picked != null) {
-                            setSheetState(() => selectedDate = picked);
-                          }
-                        },
-                        icon: const Icon(Icons.calendar_today, size: 18),
-                        label: Text(
-                          selectedDate == null
-                              ? 'Без дати'
-                              : DateFormat('dd.MM.yyyy').format(selectedDate!),
-                        ),
-                      ),
-                      if (selectedDate != null)
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setSheetState(() => selectedDate = null),
-                        ),
-                      const Spacer(),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: widget.palette.accent,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () => submit(ctx),
-                        child: const Text('Додати (+1 ✨)'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (ctx) => _TaskEditorSheet(
+        palette: widget.palette,
+        existingData: existingDoc?.data(),
+        defaultWithoutDate: defaultToThoughtBasket,
+        onSave: (payload) async {
+          if (existingDoc != null) {
+            await existingDoc.reference.update(payload);
+            _showToast('Зміни збережено ✨');
+          } else {
+            await _tasksRef.add({
+              ...payload,
+              'done': false,
+              'rewarded': false,
+              'completedAt': null,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            await _updateProgress(sparksDelta: 1);
+            _showToast('Записано! +1 ✨');
+          }
+        },
+      ),
     );
+  }
+
+  Future<void> _toggleSubtask(
+    QueryDocumentSnapshot> doc,
+    int index,
+    bool newVal,
+  ) async {
+    final data = doc.data();
+    final subtasks = _parseSubtasks(data['subtasks']);
+    if (index < 0 || index >= subtasks.length) return;
+
+    final wasRewarded = subtasks[index]['rewarded'] == true;
+    subtasks[index]['done'] = newVal;
+    bool grantSpark = false;
+    if (newVal && !wasRewarded) {
+      subtasks[index]['rewarded'] = true;
+      grantSpark = true;
+    }
+
+    await doc.reference.update({'subtasks': subtasks});
+    if (grantSpark) {
+      await _updateProgress(sparksDelta: 1);
+      _showToast('Мікрокрок виконано! +1 ✨');
+    }
+  }
+
+  Future<void> _completeTask(
+    QueryDocumentSnapshot> doc,
+  ) async {
+    final data = doc.data();
+    final title = (data['title'] ?? '').toString();
+    final ts = data['deadline'] as Timestamp?;
+    final deadline = ts?.toDate();
+    final now = DateTime.now();
+    final todayStart = _dateOnly(now);
+    final isPast = deadline != null && _dateOnly(deadline).isBefore(todayStart);
+    final repeatType = (data['repeatType'] ?? 'none').toString();
+    final repeatDays = ((data['repeatDays'] as List?) ?? [])
+        .whereType<num>()
+        .map((e) => e.toInt())
+        .toList();
+    final subtasks = _parseSubtasks(data['subtasks']);
+    final alreadyRewarded = data['rewarded'] == true;
+    final isRoutine = repeatType == 'daily' || repeatType == 'weekdays';
+
+    if (isRoutine) {
+      final nextDate = _nextOccurrence(
+        from: todayStart.add(const Duration(days: 1)),
+        repeatType: repeatType,
+        repeatDays: repeatDays,
+      );
+      final completedSubtasks = subtasks
+          .map((s) => <String, dynamic>{...s, 'done': true, 'rewarded': true})
+          .toList();
+      final resetSubtasks = subtasks
+          .map((s) => <String, dynamic>{...s, 'done': false, 'rewarded': false})
+          .toList();
+
+      final batch = _db.batch();
+      batch.update(doc.reference, {
+        'deadline': Timestamp.fromDate(nextDate),
+        'done': false,
+        'rewarded': false,
+        'subtasks': resetSubtasks,
+      });
+      final archiveDoc = _tasksRef.doc();
+      batch.set(archiveDoc, {
+        'title': title,
+        'done': true,
+        'deadline': Timestamp.fromDate(todayStart),
+        'completedAt': Timestamp.now(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'repeatType': 'none',
+        'repeatDays': <int>[],
+        'fromRoutine': true,
+        'routineLabel': _formatRepeatLabel(repeatType, repeatDays),
+        'subtasks': completedSubtasks,
+        'rewarded': true,
+      });
+      await batch.commit();
+
+      await _grantCompletionReward(
+        onTime: !isPast,
+        extraSuffix: ' • Наступна: ${DateFormat('dd.MM').format(nextDate)}',
+      );
+    } else {
+      await doc.reference.update({
+        'done': true,
+        'completedAt': Timestamp.now(),
+        'rewarded': true,
+      });
+      if (!alreadyRewarded) {
+        await _grantCompletionReward(onTime: deadline != null && !isPast);
+      } else {
+        _showToast('Переміщено в архів ✨');
+      }
+    }
+  }
+
+  Future<void> _restoreTask(
+    QueryDocumentSnapshot> doc,
+  ) async {
+    await doc.reference.update({
+      'done': false,
+      'completedAt': null,
+    });
+    _showToast('Справу повернуто з архіву');
+  }
+
+  Future<void> _rolloverUndoneToTomorrow(
+    List<QueryDocumentSnapshot>> tasksToMove,
+  ) async {
+    if (tasksToMove.isEmpty) return;
+    final todayStart = _dateOnly(DateTime.now());
+    final tomorrow = todayStart.add(const Duration(days: 1));
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Перенести справи на завтра?'),
+        content: Text(
+          'Спокійно перенесемо ${tasksToMove.length} ${_pluralTasks(tasksToMove.length)} на ${DateFormat('dd.MM.yyyy').format(tomorrow)} без жодних штрафів.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Скасувати'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: widget.palette.accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Перенести'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final batch = _db.batch();
+    for (final doc in tasksToMove) {
+      batch.update(doc.reference, {'deadline': Timestamp.fromDate(tomorrow)});
+    }
+    await batch.commit();
+    _showToast('Перенесено на завтра ✨');
   }
 
   void _openThemePicker() {
@@ -1067,7 +1249,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       floatingActionButton: _tabIndex == 0
           ? FloatingActionButton.extended(
-              onPressed: _openAddTaskSheet,
+              onPressed: () => _openTaskSheet(),
               backgroundColor: p.accent,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
@@ -1106,175 +1288,647 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   // ======================= ВКЛАДКА 1: ЗАДАЧІ =======================
-  Widget _buildTasksTab() {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          TabBar(
-            labelColor: widget.palette.accent,
-            unselectedLabelColor: widget.palette.muted,
-            indicatorColor: widget.palette.accent,
-            tabs: const [
-              Tab(text: 'Без дати'),
-              Tab(text: 'Дедлайни'),
-            ],
-          ),
-          Expanded(
-            child: StreamBuilder(
-              stream: _tasksRef.orderBy('createdAt', descending: true).snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text(
-                      'Немає доступу до бази даних',
-                      style: TextStyle(color: widget.palette.muted),
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final docs = snapshot.data!.docs;
-                final undated = docs.where((d) => d.data()['deadline'] == null).toList();
-                final dated = docs.where((d) => d.data()['deadline'] != null).toList();
+  DateTime _docCreatedAt(Map<String, dynamic> data) {
+    final ts = data['createdAt'] as Timestamp?;
+    return ts?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
 
-                return TabBarView(
-                  children: [
-                    _buildTaskList(undated, isDated: false),
-                    _buildTaskList(dated, isDated: true),
-                  ],
+  DateTime _docCompletedAt(Map<String, dynamic> data) {
+    final comp = data['completedAt'] as Timestamp?;
+    if (comp != null) return comp.toDate();
+    final dl = data['deadline'] as Timestamp?;
+    if (dl != null) return dl.toDate();
+    final cr = data['createdAt'] as Timestamp?;
+    if (cr != null) return cr.toDate();
+    return DateTime.now();
+  }
+
+  Widget _buildTasksTab() {
+    final p = widget.palette;
+    return Column(
+      children: [
+        TabBar(
+          controller: _tasksTabController,
+          labelColor: p.accent,
+          unselectedLabelColor: p.muted,
+          indicatorColor: p.accent,
+          tabs: const [
+            Tab(text: 'План'),
+            Tab(text: 'Думки'),
+            Tab(text: 'Архів'),
+          ],
+        ),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot>>(
+            stream: _tasksRef.snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Text(
+                    'Немає доступу до бази даних',
+                    style: TextStyle(color: p.muted),
+                  ),
                 );
-              },
-            ),
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              final allDocs = snapshot.data!.docs;
+              final todayStart = _dateOnly(DateTime.now());
+
+              final activeDocs = allDocs.where((d) => d.data()['done'] != true).toList();
+              final archivedDocs = allDocs.where((d) => d.data()['done'] == true).toList()
+                ..sort((a, b) =>
+                    _docCompletedAt(b.data()).compareTo(_docCompletedAt(a.data())));
+
+              final plannedDocs = activeDocs.where((d) {
+                final data = d.data();
+                final repeatType = (data['repeatType'] ?? 'none').toString();
+                return data['deadline'] != null || repeatType != 'none';
+              }).toList();
+
+              final todayOrEarlier = <QueryDocumentSnapshot>>[];
+              final upcoming = <QueryDocumentSnapshot>>[];
+
+              for (final doc in plannedDocs) {
+                final dl = (doc.data()['deadline'] as Timestamp?)?.toDate();
+                if (dl == null || !_dateOnly(dl).isAfter(todayStart)) {
+                  todayOrEarlier.add(doc);
+                } else {
+                  upcoming.add(doc);
+                }
+              }
+
+              todayOrEarlier.sort((a, b) {
+                final da = (a.data()['deadline'] as Timestamp?)?.toDate() ?? todayStart;
+                final db = (b.data()['deadline'] as Timestamp?)?.toDate() ?? todayStart;
+                final cmp = da.compareTo(db);
+                if (cmp != 0) return cmp;
+                return _docCreatedAt(b.data()).compareTo(_docCreatedAt(a.data()));
+              });
+
+              upcoming.sort((a, b) {
+                final da = (a.data()['deadline'] as Timestamp?)?.toDate() ?? todayStart;
+                final db = (b.data()['deadline'] as Timestamp?)?.toDate() ?? todayStart;
+                return da.compareTo(db);
+              });
+
+              final thoughtBasket = activeDocs.where((d) {
+                final data = d.data();
+                final repeatType = (data['repeatType'] ?? 'none').toString();
+                return data['deadline'] == null && repeatType == 'none';
+              }).toList()
+                ..sort((a, b) =>
+                    _docCreatedAt(b.data()).compareTo(_docCreatedAt(a.data())));
+
+              return TabBarView(
+                controller: _tasksTabController,
+                children: [
+                  _buildPlanTab(todayOrEarlier, upcoming),
+                  _buildThoughtBasketTab(thoughtBasket),
+                  _buildArchiveTab(archivedDocs),
+                ],
+              );
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildTaskList(
-    List docs, {
-    required bool isDated,
-  }) {
+  Widget _buildPlanTab(
+    List<QueryDocumentSnapshot>> todayTasks,
+    List<QueryDocumentSnapshot>> upcomingTasks,
+  ) {
+    final p = widget.palette;
+    if (todayTasks.isEmpty && upcomingTasks.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'На сьогодні все спокійно ✨\nДодайте справу або перенесіть ідею з «Думок»',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted),
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      children: [
+        if (todayTasks.isNotEmpty) ...[
+          Row(
+            children: [
+              Text(
+                'На сьогодні (${todayTasks.length})',
+                style: GoogleFonts.cormorantGaramond(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: p.ink,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => _rolloverUndoneToTomorrow(todayTasks),
+                icon: Icon(Icons.nights_stay_outlined, size: 17, color: p.accent),
+                label: Text(
+                  'Усе на завтра',
+                  style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  backgroundColor: p.accent.withValues(alpha: 0.10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final doc in todayTasks) _buildActiveTaskCard(doc, isThoughtBasket: false),
+        ] else ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: p.gold.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.auto_awesome, color: p.gold),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'На сьогодні справ немає — можна відпочити або взяти щось із «Думок»',
+                    style: TextStyle(color: p.muted, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (upcomingTasks.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Заплановано далі (${upcomingTasks.length})',
+            style: GoogleFonts.cormorantGaramond(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final doc in upcomingTasks) _buildActiveTaskCard(doc, isThoughtBasket: false),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildThoughtBasketTab(
+    List<QueryDocumentSnapshot>> docs,
+  ) {
+    final p = widget.palette;
     if (docs.isEmpty) {
       return Center(
-        child: Text(
-          isDated
-              ? 'Поки немає справ із дедлайнами ✨'
-              : 'Тут можна вільно складати думки та ідеї ✨',
-          style: TextStyle(color: widget.palette.muted),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Кошик думок порожній ✨\nСкидайте сюди ідеї й дрібні справи без дати — перенесете їх у план, коли будуть сили',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted),
+          ),
         ),
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       itemCount: docs.length,
-      itemBuilder: (ctx, i) {
-        final doc = docs[i];
-        final data = doc.data();
-        final done = (data['done'] ?? false) as bool;
-        final title = (data['title'] ?? '') as String;
-        final ts = data['deadline'] as Timestamp?;
-        final deadline = ts?.toDate();
-        final now = DateTime.now();
-        final todayStart = DateTime(now.year, now.month, now.day);
-        final isOverdue = !done && deadline != null && deadline.isBefore(todayStart);
+      itemBuilder: (ctx, i) => _buildActiveTaskCard(docs[i], isThoughtBasket: true),
+    );
+  }
 
-        return Card(
-          color: widget.palette.card,
-          margin: const EdgeInsets.only(bottom: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: isOverdue
-                ? BorderSide(color: widget.palette.gold, width: 1.4)
-                : BorderSide.none,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  leading: Checkbox(
-                    value: done,
-                    activeColor: widget.palette.accent,
-                    onChanged: (val) async {
-                      final newDone = val ?? false;
-                      await doc.reference.update({'done': newDone});
-                      if (newDone) {
-                        final onTime = deadline != null && !isOverdue;
-                        final reward = onTime ? 8 : 5;
-                        final rng = Random();
-                        final dropChance = onTime ? 0.60 : 0.30;
-                        final bool gotGem = rng.nextDouble() < dropChance;
+  Widget _buildActiveTaskCard(
+    QueryDocumentSnapshot> doc, {
+    required bool isThoughtBasket,
+  }) {
+    final p = widget.palette;
+    final data = doc.data();
+    final title = (data['title'] ?? '').toString();
+    final ts = data['deadline'] as Timestamp?;
+    final deadline = ts?.toDate();
+    final todayStart = _dateOnly(DateTime.now());
+    final tomorrowStart = todayStart.add(const Duration(days: 1));
+    final isEarlier = deadline != null && _dateOnly(deadline).isBefore(todayStart);
 
-                        if (gotGem) {
-                          final droppedGem = kGemTypes[rng.nextInt(kGemTypes.length)];
-                          await _updateProgress(
-                            sparksDelta: reward,
-                            completedDelta: 1,
-                            gemsDelta: {droppedGem.id: 1},
-                          );
-                          _showToast('+$reward ✨ та +1 ${droppedGem.name} 💎');
-                        } else {
-                          await _updateProgress(
-                            sparksDelta: reward,
-                            completedDelta: 1,
-                          );
-                          _showToast('+$reward ✨');
-                        }
-                      }
-                    },
+    final repeatType = (data['repeatType'] ?? 'none').toString();
+    final repeatDays = ((data['repeatDays'] as List?) ?? [])
+        .whereType<num>()
+        .map((e) => e.toInt())
+        .toList();
+    final repeatLabel = _formatRepeatLabel(repeatType, repeatDays);
+
+    final subtasks = _parseSubtasks(data['subtasks']);
+    final doneSubtasks = subtasks.where((s) => s['done'] == true).length;
+    final allSubtasksDone = subtasks.isNotEmpty && doneSubtasks == subtasks.length;
+
+    String? dateLabel;
+    if (deadline != null) {
+      final dOnly = _dateOnly(deadline);
+      if (dOnly == todayStart) {
+        dateLabel = 'Сьогодні';
+      } else if (dOnly == tomorrowStart) {
+        dateLabel = 'Завтра • ${DateFormat('dd.MM').format(deadline)}';
+      } else if (isEarlier) {
+        dateLabel = 'З ${DateFormat('dd.MM').format(deadline)}';
+      } else {
+        dateLabel = '${kWeekdayShort[deadline.weekday - 1]}, ${DateFormat('dd.MM.yyyy').format(deadline)}';
+      }
+    }
+
+    return Card(
+      color: p.card,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: isEarlier
+            ? BorderSide(color: p.gold.withValues(alpha: 0.7), width: 1.2)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _openTaskSheet(existingDoc: doc),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 8, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Checkbox(
+                    value: false,
+                    activeColor: p.accent,
+                    onChanged: (_) => _completeTask(doc),
                   ),
-                  title: Text(
-                    title,
-                    style: TextStyle(
-                      decoration: done ? TextDecoration.lineThrough : null,
-                      color: done ? widget.palette.muted : widget.palette.ink,
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: p.ink,
+                            ),
+                          ),
+                          if (dateLabel != null || repeatLabel.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (dateLabel != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.calendar_today,
+                                        size: 13,
+                                        color: isEarlier ? p.gold : p.muted,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        dateLabel,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: isEarlier ? p.gold : p.muted,
+                                          fontWeight:
+                                              isEarlier ? FontWeight.w600 : FontWeight.normal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                if (repeatLabel.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.accent.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.repeat_rounded, size: 12, color: p.accent),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          repeatLabel,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: p.accent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                  subtitle: deadline != null
-                      ? Text(
-                          DateFormat('dd.MM.yyyy').format(deadline),
-                          style: TextStyle(
-                            color: isOverdue ? widget.palette.gold : widget.palette.muted,
-                            fontWeight: isOverdue ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        )
-                      : null,
-                  trailing: IconButton(
-                    icon: Icon(Icons.delete_outline, color: widget.palette.muted, size: 20),
+                  IconButton(
+                    icon: Icon(Icons.delete_outline, color: p.muted, size: 20),
+                    tooltip: 'Видалити',
                     onPressed: () => doc.reference.delete(),
                   ),
+                ],
+              ),
+              if (subtasks.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 4, 12, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: doneSubtasks / subtasks.length,
+                                minHeight: 5,
+                                backgroundColor: p.bg,
+                                valueColor: AlwaysStoppedAnimation<Color>(p.accent),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$doneSubtasks/${subtasks.length}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: p.muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      for (int idx = 0; idx < subtasks.length; idx++)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _toggleSubtask(
+                            doc,
+                            idx,
+                            subtasks[idx]['done'] != true,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: Checkbox(
+                                    value: subtasks[idx]['done'] == true,
+                                    activeColor: p.accent,
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    onChanged: (v) => _toggleSubtask(doc, idx, v ?? false),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    subtasks[idx]['title'].toString(),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      decoration: subtasks[idx]['done'] == true
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: subtasks[idx]['done'] == true ? p.muted : p.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (allSubtasksDone) ...[
+                        const SizedBox(height: 6),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _completeTask(doc),
+                          icon: const Icon(Icons.check_circle_outline, size: 17),
+                          label: Text(
+                            'Усі кроки готові — завершити (+${deadline != null && !isEarlier ? 8 : 5} ✨)',
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: p.accent.withValues(alpha: 0.16),
+                            foregroundColor: p.accent,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                if (isOverdue)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 16, right: 12, bottom: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
+              ],
+              if (isThoughtBasket || isEarlier)
+                Padding(
+                  padding: const EdgeInsets.only(left: 44, right: 8, top: 4),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      if (isThoughtBasket)
                         ActionChip(
-                          label: const Text('На завтра'),
+                          avatar: Icon(Icons.today_rounded, size: 15, color: p.accent),
+                          label: const Text('На сьогодні'),
+                          visualDensity: VisualDensity.compact,
                           onPressed: () {
-                            final tomorrow = todayStart.add(const Duration(days: 1));
-                            doc.reference.update({'deadline': Timestamp.fromDate(tomorrow)});
+                            doc.reference.update({
+                              'deadline': Timestamp.fromDate(todayStart),
+                            });
+                            _showToast('Перенесено в план на сьогодні ✨');
+                          },
+                        ),
+                      if (isEarlier) ...[
+                        ActionChip(
+                          label: const Text('На сьогодні'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            doc.reference.update({
+                              'deadline': Timestamp.fromDate(todayStart),
+                            });
                           },
                         ),
                         ActionChip(
-                          label: const Text('Прибрати дату'),
-                          onPressed: () => doc.reference.update({'deadline': null}),
+                          label: const Text('На завтра'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            doc.reference.update({
+                              'deadline': Timestamp.fromDate(tomorrowStart),
+                            });
+                          },
                         ),
+                        if (repeatType == 'none')
+                          ActionChip(
+                            label: const Text('У думки'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              doc.reference.update({'deadline': null});
+                            },
+                          ),
                       ],
-                    ),
+                    ],
                   ),
-              ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArchiveTab(
+    List<QueryDocumentSnapshot>> archivedDocs,
+  ) {
+    final p = widget.palette;
+    if (archivedDocs.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Архів поки порожній ✨\nУсі виконані справи автоматично збиратимуться тут із датою',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted),
+          ),
+        ),
+      );
+    }
+
+    final todayStart = _dateOnly(DateTime.now());
+    final yesterdayStart = todayStart.subtract(const Duration(days: 1));
+    final grouped = <String, List<QueryDocumentSnapshot>>>{};
+    final headers = <String, String>{};
+
+    for (final doc in archivedDocs) {
+      final dt = _docCompletedAt(doc.data());
+      final dOnly = _dateOnly(dt);
+      final key = DateFormat('yyyy-MM-dd').format(dOnly);
+      grouped.putIfAbsent(key, () => []).add(doc);
+      if (!headers.containsKey(key)) {
+        if (dOnly == todayStart) {
+          headers[key] = 'Сьогодні • ${DateFormat('dd.MM.yyyy').format(dOnly)}';
+        } else if (dOnly == yesterdayStart) {
+          headers[key] = 'Вчора • ${DateFormat('dd.MM.yyyy').format(dOnly)}';
+        } else {
+          headers[key] =
+              '${kWeekdayFull[dOnly.weekday - 1]}, ${DateFormat('dd.MM.yyyy').format(dOnly)}';
+        }
+      }
+    }
+
+    final keys = grouped.keys.toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      children: [
+        for (final key in keys) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            child: Text(
+              headers[key]!,
+              style: GoogleFonts.cormorantGaramond(
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+                color: p.ink,
+              ),
             ),
           ),
-        );
-      },
+          for (final doc in grouped[key]!) _buildArchivedTaskCard(doc),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildArchivedTaskCard(QueryDocumentSnapshot> doc) {
+    final p = widget.palette;
+    final data = doc.data();
+    final title = (data['title'] ?? '').toString();
+    final completedAt = _docCompletedAt(data);
+    final subtasks = _parseSubtasks(data['subtasks']);
+    final fromRoutine = data['fromRoutine'] == true;
+    final routineLabel = (data['routineLabel'] ?? '').toString();
+
+    return Card(
+      color: p.card.withValues(alpha: 0.85),
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: p.muted.withValues(alpha: 0.14)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+        leading: Icon(Icons.check_circle_rounded, color: p.accent, size: 22),
+        title: Text(
+          title,
+          style: TextStyle(
+            decoration: TextDecoration.lineThrough,
+            color: p.muted,
+          ),
+        ),
+        subtitle: Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            Text(
+              'Виконано ${DateFormat('dd.MM.yyyy, HH:mm').format(completedAt)}',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+            if (subtasks.isNotEmpty)
+              Text(
+                '• ${subtasks.length} кроків',
+                style: TextStyle(fontSize: 12, color: p.muted),
+              ),
+            if (fromRoutine)
+              Text(
+                '• Рутина${routineLabel.isNotEmpty ? ' ($routineLabel)' : ''}',
+                style: TextStyle(fontSize: 12, color: p.accent),
+              ),
+          ],
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(Icons.undo_rounded, color: p.muted, size: 20),
+              tooltip: 'Повернути у справи',
+              onPressed: () => _restoreTask(doc),
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: p.muted, size: 20),
+              tooltip: 'Видалити з архіву',
+              onPressed: () => doc.reference.delete(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2014,6 +2668,373 @@ class _HomeShellState extends State<HomeShell> {
             child: const Text('Чудово'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ======================= ВІКНО СТВОРЕННЯ / РЕДАГУВАННЯ СПРАВИ =======================
+class _TaskEditorSheet extends StatefulWidget {
+  final AppPalette palette;
+  final Map<String, dynamic>? existingData;
+  final bool defaultWithoutDate;
+  final Future<void> Function(Map<String, dynamic> payload) onSave;
+
+  const _TaskEditorSheet({
+    required this.palette,
+    required this.existingData,
+    required this.defaultWithoutDate,
+    required this.onSave,
+  });
+
+  @override
+  State<_TaskEditorSheet> createState() => _TaskEditorSheetState();
+}
+
+class _TaskEditorSheetState extends State<_TaskEditorSheet> {
+  late final TextEditingController _titleController;
+  final TextEditingController _subtaskController = TextEditingController();
+
+  DateTime? _selectedDate;
+  String _repeatType = 'none';
+  Set<int> _repeatDays = {};
+  List> _subtasks = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.existingData;
+    _titleController = TextEditingController(
+      text: (data?['title'] ?? '').toString(),
+    );
+    if (data != null) {
+      final ts = data['deadline'] as Timestamp?;
+      _selectedDate = ts != null ? _dateOnly(ts.toDate()) : null;
+      _repeatType = (data['repeatType'] ?? 'none').toString();
+      _repeatDays = ((data['repeatDays'] as List?) ?? [])
+          .whereType<num>()
+          .map((e) => e.toInt())
+          .toSet();
+      _subtasks = _parseSubtasks(data['subtasks']);
+    } else {
+      _selectedDate = widget.defaultWithoutDate ? null : _dateOnly(DateTime.now());
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _subtaskController.dispose();
+    super.dispose();
+  }
+
+  void _addSubtaskFromInput() {
+    final text = _subtaskController.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _subtasks.add({
+        'id': 'sub_${DateTime.now().microsecondsSinceEpoch}_${_subtasks.length}',
+        'title': text,
+        'done': false,
+        'rewarded': false,
+      });
+      _subtaskController.clear();
+    });
+  }
+
+  Future<void> _submit() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) return;
+
+    final pendingStep = _subtaskController.text.trim();
+    if (pendingStep.isNotEmpty) {
+      _subtasks.add({
+        'id': 'sub_${DateTime.now().microsecondsSinceEpoch}_${_subtasks.length}',
+        'title': pendingStep,
+        'done': false,
+        'rewarded': false,
+      });
+    }
+
+    final todayStart = _dateOnly(DateTime.now());
+    List<int> finalRepeatDays = _repeatDays.toList()..sort();
+    String finalRepeatType = _repeatType;
+    DateTime? finalDate = _selectedDate;
+
+    if (finalRepeatType == 'weekdays' && finalRepeatDays.isEmpty) {
+      finalRepeatDays = [todayStart.weekday];
+    }
+
+    if (finalRepeatType == 'daily' || finalRepeatType == 'weekdays') {
+      finalDate = _nextOccurrence(
+        from: finalDate ?? todayStart,
+        repeatType: finalRepeatType,
+        repeatDays: finalRepeatDays,
+      );
+    } else {
+      finalRepeatDays = [];
+    }
+
+    Navigator.pop(context);
+    await widget.onSave({
+      'title': title,
+      'deadline': finalDate != null ? Timestamp.fromDate(finalDate) : null,
+      'repeatType': finalRepeatType,
+      'repeatDays': finalRepeatDays,
+      'subtasks': _subtasks,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final todayStart = _dateOnly(DateTime.now());
+    final tomorrowStart = todayStart.add(const Duration(days: 1));
+    final isEditing = widget.existingData != null;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 18,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 22,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              isEditing ? 'Редагувати справу' : 'Нова справа',
+              style: GoogleFonts.cormorantGaramond(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _titleController,
+              autofocus: !isEditing,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                hintText: 'Що потрібно зробити або не забути?',
+                filled: true,
+                fillColor: p.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Коли',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('У думки (без дати)'),
+                  selected: _selectedDate == null && _repeatType == 'none',
+                  onSelected: (_) => setState(() {
+                    _selectedDate = null;
+                    _repeatType = 'none';
+                  }),
+                ),
+                ChoiceChip(
+                  label: const Text('Сьогодні'),
+                  selected: _selectedDate != null && _dateOnly(_selectedDate!) == todayStart,
+                  onSelected: (_) => setState(() => _selectedDate = todayStart),
+                ),
+                ChoiceChip(
+                  label: const Text('Завтра'),
+                  selected: _selectedDate != null && _dateOnly(_selectedDate!) == tomorrowStart,
+                  onSelected: (_) => setState(() => _selectedDate = tomorrowStart),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.calendar_today, size: 16),
+                  label: Text(
+                    _selectedDate != null &&
+                            _dateOnly(_selectedDate!) != todayStart &&
+                            _dateOnly(_selectedDate!) != tomorrowStart
+                        ? DateFormat('dd.MM.yyyy').format(_selectedDate!)
+                        : 'Інша дата',
+                  ),
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _selectedDate ?? todayStart,
+                      firstDate: todayStart.subtract(const Duration(days: 1)),
+                      lastDate: todayStart.add(const Duration(days: 365)),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => _selectedDate = _dateOnly(picked));
+                    }
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Повторювана рутина',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('Без повтору'),
+                  selected: _repeatType == 'none',
+                  onSelected: (_) => setState(() => _repeatType = 'none'),
+                ),
+                ChoiceChip(
+                  label: const Text('Щодня'),
+                  selected: _repeatType == 'daily',
+                  onSelected: (_) => setState(() {
+                    _repeatType = 'daily';
+                    _selectedDate ??= todayStart;
+                  }),
+                ),
+                ChoiceChip(
+                  label: const Text('Дні тижня'),
+                  selected: _repeatType == 'weekdays',
+                  onSelected: (_) => setState(() {
+                    _repeatType = 'weekdays';
+                    if (_repeatDays.isEmpty) {
+                      _repeatDays = {todayStart.weekday};
+                    }
+                    _selectedDate ??= todayStart;
+                  }),
+                ),
+              ],
+            ),
+            if (_repeatType == 'weekdays') ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: List.generate(7, (i) {
+                  final dayNum = i + 1;
+                  final selected = _repeatDays.contains(dayNum);
+                  return FilterChip(
+                    label: Text(kWeekdayShort[i]),
+                    selected: selected,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (val) {
+                      setState(() {
+                        if (val) {
+                          _repeatDays.add(dayNum);
+                        } else if (_repeatDays.length > 1) {
+                          _repeatDays.remove(dayNum);
+                        }
+                      });
+                    },
+                  );
+                }),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(
+              'Мікрокроки (+1 ✨ за кожен крок)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (int i = 0; i < _subtasks.length; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: p.bg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _subtasks[i]['done'] == true
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 16,
+                      color: _subtasks[i]['done'] == true ? p.accent : p.muted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _subtasks[i]['title'].toString(),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => setState(() => _subtasks.removeAt(i)),
+                      child: Icon(Icons.close, size: 17, color: p.muted),
+                    ),
+                  ],
+                ),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _subtaskController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _addSubtaskFromInput(),
+                    decoration: InputDecoration(
+                      hintText: 'Додати дрібний крок...',
+                      isDense: true,
+                      filled: true,
+                      fillColor: p.bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  onPressed: _addSubtaskFromInput,
+                  icon: const Icon(Icons.add),
+                  tooltip: 'Додати крок',
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: p.accent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _submit,
+              child: Text(
+                isEditing ? 'Зберегти зміни' : 'Додати справу (+1 ✨)',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
