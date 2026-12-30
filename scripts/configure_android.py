@@ -39,7 +39,7 @@ for settings_path in ["android/settings.gradle.kts", "android/settings.gradle"]:
             with open(settings_path, "w", encoding="utf-8") as f:
                 f.write(txt)
 
-# 4. Apply Google Services plugin & set applicationId in android/app/build.gradle(.kts)
+# 4. Apply Google Services plugin, set applicationId, and disable R8 shrinking
 for gradle_path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
     if os.path.exists(gradle_path):
         with open(gradle_path, "r", encoding="utf-8") as f:
@@ -50,6 +50,22 @@ for gradle_path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
         txt = txt.replace("com.mistechko.mistechko_sprav", "com.mistechko.sprav")
         txt = txt.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
         txt = txt.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+
+        if gradle_path.endswith(".kts"):
+            if "isMinifyEnabled" not in txt:
+                txt = txt.replace(
+                    "release {\n",
+                    "release {\n            isMinifyEnabled = false\n            isShrinkResources = false\n",
+                    1,
+                )
+        else:
+            if "minifyEnabled" not in txt:
+                txt = txt.replace(
+                    "release {\n",
+                    "release {\n            minifyEnabled false\n            shrinkResources false\n",
+                    1,
+                )
+
         with open(gradle_path, "w", encoding="utf-8") as f:
             f.write(txt)
 
